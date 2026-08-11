@@ -1,0 +1,119 @@
+<div class="content-container py-4">
+    <!-- BARRA DE ACCIONES -->
+    <div class="d-flex align-items-center border-bottom pb-3 mb-3">
+        <button class="btn btn-sm btn-outline-secondary me-3 shadow-sm" (click)="volver()"><i class="fa-solid fa-arrow-left"></i></button>
+        <div>
+            <h2 class="main-title mb-0 text-uppercase" style="font-size: 1.1rem;">Ajuste de Consolidado Final</h2>
+            <small class="text-muted" *ngIf="evento">{{ evento.de_nombre_evento }}</small>
+        </div>
+
+        <div class="ms-auto d-flex gap-2">
+            <button class="btn btn-sm btn-success px-4 fw-bold shadow-sm" (click)="grabarConsolidado()">
+                <i class="fa-solid fa-floppy-disk me-2"></i>GRABAR CONSOLIDADO
+            </button>
+        </div>
+    </div>
+
+    <div class="table-container-scroll mt-2" *ngIf="!cargando">
+        <table class="table-excel">
+            <thead>
+                <tr class="header-main"><th colspan="15">DETALLE DE SERVICIOS Y PENALIDADES</th></tr>
+                <tr class="header-groups text-center">
+                    <th rowspan="2" class="bg-blue-light" style="width: 140px;">Tipo / Servicio</th>
+                    <th rowspan="2" class="bg-blue-light" style="width: 50px;">Pax</th>
+                    <th rowspan="2" class="bg-blue-light" style="width: 50px;">Serv.</th>
+                    <th rowspan="2" class="bg-blue-light">Detalle / Proveedor</th>
+                    <th rowspan="2" class="bg-blue-light" style="width: 130px;">Rango</th>
+                    <th colspan="6" class="bg-green-light">VALORES NETOS</th>
+                    <th colspan="3" class="bg-blue-medium">FEE</th>
+                    <th rowspan="2" class="bg-blue-dark-total" style="width: 100px;">TOTAL</th>
+                </tr>
+                <tr class="header-sub text-center">
+                    <th class="bg-green-strong-label">U. Afec</th><th class="bg-green-strong-label">T. Afec</th>
+                    <th class="bg-green-strong-label">U. Inaf</th><th class="bg-green-strong-label">T. Inaf</th>
+                    <th class="bg-green-strong-label">IGV</th><th class="bg-green-strong-label">Tarifa</th>
+                    <th class="bg-blue-medium-label">Base</th><th class="bg-blue-medium-label">IGV</th><th class="bg-blue-medium-label">Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                <ng-container *ngFor="let item of itemsConsolidados">
+                    <!-- FILA ITEM BASE -->
+                    <tr>
+                        <td class="fw-bold px-2">{{ item.de_serv }}</td>
+                        <td class="bg-white"><input type="number" [(ngModel)]="item.nu_personas" (input)="validarYCalcular(item, 'pax')" class="cell-input text-center input-editable"></td>
+                        <td class="bg-white"><input type="number" [(ngModel)]="item.nu_servicios" (input)="validarYCalcular(item, 'serv')" class="cell-input text-center input-editable"></td>
+                        <td><input type="text" [(ngModel)]="item.de_proveedor" class="cell-input"></td>
+                        <td class="text-center" style="font-size: 0.55rem;">{{ item.fe_rango }}</td>
+                        
+                        <td class="bg-green-cell"><input type="number" [(ngModel)]="item.mo_unitario_afec" class="cell-input text-end" readonly></td>
+                        <td class="bg-green-cell text-end fw-bold">{{ item.mo_total_afec | number:'1.2-2' }}</td>
+                        <td class="bg-green-cell"><input type="number" [(ngModel)]="item.mo_unitario_inafec" class="cell-input text-end" readonly></td>
+                        <td class="bg-green-cell text-end fw-bold">{{ item.mo_total_inafec | number:'1.2-2' }}</td>
+                        <td class="bg-green-cell text-end">{{ item.mo_igv | number:'1.2-2' }}</td>
+                        <td class="bg-green-cell text-end fw-bold">{{ item.mo_tarifa_total | number:'1.2-2' }}</td>
+
+                        <td class="bg-blue-cell text-end">{{ item.mo_fee | number:'1.2-2' }}</td>
+                        <td class="bg-blue-cell text-end">{{ item.mo_igv_fee | number:'1.2-2' }}</td>
+                        <td class="bg-blue-cell text-end fw-bold">{{ item.mo_tot_fee | number:'1.2-2' }}</td>
+                        <td class="bg-total-cell text-end fw-bold">{{ item.mo_total | number:'1.2-2' }}</td>
+                    </tr>
+
+                    <!-- FILA PENALIDAD EDITABLE -->
+                    <tr *ngIf="item.tiene_penalidad" class="row-penalty animate__animated animate__fadeIn">
+                        <td class="fw-bold px-2 text-danger bg-penalty-label">PENALIDAD</td>
+                        <td class="text-center fw-bold text-danger">{{ item.pax_max - item.nu_personas || '' }}</td>
+                        <td class="text-center fw-bold text-danger">{{ item.serv_max - item.nu_servicios || '' }}</td>
+                        <td colspan="2" class="italic text-muted px-2 small">Cargo por anulación parcial</td>
+
+                        <td class="bg-green-cell">
+                            <input type="number" [(ngModel)]="item.penalidad_mo_unitario_afec" (input)="validarYCalcular(item, 'pen')" class="cell-input text-end text-danger fw-bold">
+                        </td>
+                        <td class="bg-green-cell text-end fw-bold text-danger">{{ item.penalidad_mo_total_afec | number:'1.2-2' }}</td>
+                        <td class="bg-green-cell">
+                            <input type="number" [(ngModel)]="item.penalidad_mo_unitario_inafec" (input)="validarYCalcular(item, 'pen')" class="cell-input text-end text-danger fw-bold">
+                        </td>
+                        <td class="bg-green-cell text-end fw-bold text-danger">{{ item.penalidad_mo_total_inafec | number:'1.2-2' }}</td>
+                        <td class="bg-green-cell text-end text-danger">{{ item.penalidad_mo_igv | number:'1.2-2' }}</td>
+                        <td class="bg-green-cell text-end fw-bold text-danger">{{ item.penalidad_mo_tarifa_total | number:'1.2-2' }}</td>
+
+                        <td colspan="3" class="bg-blue-cell text-center text-muted">N/A</td>
+                        <td class="bg-total-cell text-end fw-bold text-danger">{{ item.penalidad_mo_total | number:'1.2-2' }}</td>
+                    </tr>
+                </ng-container>
+
+                <!-- FOOTER DE TOTALES EN TABLA -->
+                <tr class="row-totals">
+                    <td colspan="5" class="bg-blue-light text-end pe-3 fw-bold">TOTAL GENERAL (SERVICIOS + PENALIDADES)</td>
+                    <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_total_afec') | number:'1.2-2' }}</td>
+                    <td class="bg-green-light text-end fw-bold"></td>
+                    <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_total_inafec') | number:'1.2-2' }}</td>
+                    <td class="bg-green-light text-end fw-bold"></td>
+                    <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_igv') | number:'1.2-2' }}</td>
+                    <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_tarifa_total') | number:'1.2-2' }}</td>
+                    <td colspan="3" class="bg-blue-medium text-end fw-bold">{{ sumarColumna('mo_tot_fee') | number:'1.2-2' }}</td>
+                    <td class="bg-blue-dark-total text-end fw-bold h6 mb-0">{{ sumarColumna('mo_total') | number:'1.2-2' }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- RESUMEN FINAL DETALLADO -->
+    <div class="d-flex justify-content-end mt-4 gap-4">
+        <!-- Panel Comparativo -->
+        <div class="alert alert-secondary shadow-sm small py-2 flex-grow-1" style="max-width: 400px;">
+            <h6 class="fw-bold border-bottom pb-1">BALANCE DE CONSOLIDACIÓN</h6>
+            Total Aprobado Original: <span class="float-end fw-bold">{{ getResumenOriginalTotal() | number:'1.2-2' }}</span><br>
+            Ajuste Actual (con Pen.): <span class="float-end fw-bold">{{ getResumenTotal() | number:'1.2-2' }}</span><br>
+            <hr class="my-1">
+            Diferencia / Saldo: <span class="float-end fw-bold" [class.text-success]="getResumenOriginalTotal() >= getResumenTotal()">{{ getResumenOriginalTotal() - getResumenTotal() | number:'1.2-2' }}</span>
+        </div>
+        
+        <!-- Tabla de Totales (RESTAURADA) -->
+        <table class="table-resumen-final shadow-sm">
+            <tr><td class="resumen-label-sub">TOTAL INAFECTA</td><td class="resumen-value">{{ getResumenInafecta() | number:'1.2-2' }}</td></tr>
+            <tr><td class="resumen-label-sub">TOTAL AFECTA</td><td class="resumen-value">{{ getResumenAfecta() | number:'1.2-2' }}</td></tr>
+            <tr><td class="resumen-label-sub">IGV (18%)</td><td class="resumen-value">{{ getResumenIGV() | number:'1.2-2' }}</td></tr>
+            <tr style="background: #99d98c;"><td class="resumen-label-sub fw-bold">MONTO TOTAL USD</td><td class="resumen-value fw-bold" style="font-size: 1.1rem;">{{ getResumenTotal() | number:'1.2-2' }}</td></tr>
+        </table>
+    </div>
+</div>

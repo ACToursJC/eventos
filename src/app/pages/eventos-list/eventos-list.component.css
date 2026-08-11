@@ -1,0 +1,330 @@
+/* --- LAYOUT Y HEADER --- */
+.content-container { 
+    max-width: 1550px; 
+    margin: 0 auto; 
+    width: 100%;
+    font-family: 'Segoe UI', Roboto, sans-serif; 
+}
+
+.main-title { 
+    color: #0f3d2e; 
+    font-weight: 800; 
+    white-space: nowrap;
+}
+
+.btn-new-event {
+    background-color: #0f3d2e;
+    color: white;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.8rem;
+    padding: 6px 16px;
+    transition: all 0.2s;
+    border: none;
+}
+
+.btn-new-event:hover {
+    background-color: #1a5a44;
+    transform: translateY(-1px);
+}
+
+.empty-state-container {
+    width: 94%;
+    min-height: 350px;
+    background-color: #f8f9fa;
+    border: 3px dashed #ced4da;
+    border-radius: 24px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 20px;
+    padding: 40px;
+}
+
+.empty-state-content {
+    text-align: center;
+    max-width: 500px;
+}
+
+.empty-icon-wrapper {
+    width: 100px;
+    height: 100px;
+    background-color: #e9ecef;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 24px;
+}
+
+.empty-icon-wrapper i {
+    font-size: 3.5rem;
+    color: #495057;
+}
+
+.empty-title {
+    color: #212529;
+    font-weight: 800;
+    font-size: 1.5rem;
+    margin-bottom: 12px;
+}
+
+.empty-description {
+    color: #6c757d;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    margin-bottom: 24px;
+}
+
+.empty-dot-decor {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+
+.empty-dot-decor span {
+    width: 8px;
+    height: 8px;
+    background-color: #adb5bd;
+    border-radius: 50%;
+}
+
+/* --- CARD DE EVENTO Y FICHA --- */
+.budget-card {
+    background: white;
+    border-radius: 10px;
+    border: 1px solid #0f3d2e;
+    overflow: hidden;
+}
+
+.card-header-excel {
+    background: #001d3d;
+    color: white;
+    text-align: center;
+    padding: 8px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    letter-spacing: 1.5px;
+}
+
+.sheet-info-grid { display: flex; flex-direction: column; }
+.info-row { display: flex; border-bottom: 1px solid #eee; }
+.info-cell { padding: 10px 15px; font-size: 0.8rem; display: flex; align-items: center; }
+.info-cell.label { width: 15%; background: #f8f9fa; font-weight: 700; color: #333; border-right: 1px solid #eee; }
+.info-cell.value { flex: 1; border-right: 1px solid #eee; }
+.info-cell.value:last-child { border-right: none; }
+
+/* Anchos fijos para alineación de ficha */
+.w-15 { width: 15%; }
+.w-20 { width: 20%; }
+.w-35 { width: 35%; }
+.w-30 { width: 30%; }
+
+/* --- TABLA EXCEL DETALLE --- */
+.table-excel-styled { width: 100%; border-collapse: collapse; font-size: 0.7rem; }
+.table-excel-styled th, .table-excel-styled td { border: 1px solid #666; padding: 6px; }
+
+.header-dark { background-color: #001d3d; color: white; text-align: center; }
+.bg-blue-light { background-color: #bde0fe !important; }
+.bg-green-strong { background-color: #99d98c !important; }
+.bg-blue-medium { background-color: #a2d2ff !important; }
+.bg-cyan-total { background-color: #48cae4 !important; font-weight: bold; }
+
+.bg-green-cell { background-color: #e8f5e9; }
+.bg-blue-cell { background-color: #e3f2fd; }
+.bg-cyan-cell { background-color: #b2ebf2; }
+
+/* --- FOOTER Y BOTONES --- */
+.card-footer-actions {
+    padding: 12px 20px;
+    background: #fcfcfc;
+    border-top: 1px solid #0f3d2e;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.total-label-modern { font-weight: 800; color: #0f3d2e; font-size: 1.1rem; }
+
+.btn-send-budget {
+    background-color: #0056b3;
+    color: white;
+    font-weight: 700;
+    border-radius: 50px;
+    border: none;
+    animation: pulse-ring 2s infinite;
+}
+
+@keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(0, 86, 179, 0.4); }
+    70% { box-shadow: 0 0 0 10px rgba(0, 86, 179, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(0, 86, 179, 0); }
+}
+
+.action-icons { display: flex; gap: 15px; }
+.btn-icon { background: none; border: none; font-size: 1.1rem; cursor: pointer; transition: 0.2s; }
+.btn-icon.edit { color: #f59e0b; }
+.btn-icon.approve { color: #10b981; }
+.btn-icon.duplicate { color: #3b82f6; }
+.btn-icon:hover { transform: scale(1.2); }
+
+.modal-backdrop-blur {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(5px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1050;
+}
+
+.modal-card { background: white; border-radius: 15px; padding: 25px; width: 700px; }
+.modal-card-xl { background: white; border-radius: 15px; width: 98%; max-width: 1600px; overflow: hidden; }
+
+.modal-header-green {
+    background: #0f3d2e;
+    color: white;
+    padding: 15px 20px;
+    display: flex;
+    justify-content: space-between;
+}
+
+/* --- ESTADO APROBADO --- */
+.border-approved {
+    border: 2px solid #28a745 !important;
+}
+
+.approved-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background-color: #28a745;
+    color: white;
+    padding: 5px 15px;
+    border-radius: 50px;
+    font-size: 0.65rem;
+    font-weight: 800;
+    z-index: 5;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+}
+
+.event-sheet-container {
+    position: relative; /* Necesario para el badge absoluto */
+}
+
+/* Efecto visual para campos deshabilitados tras aprobación */
+.border-approved .card-header-excel {
+    background-color: #1a5a44; /* Verde oscuro en lugar de azul */
+}
+
+.text-danger {
+    color: #dc3545 !important;
+}
+
+.btn-icon:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+/* --- TABLA RESUMEN FINAL --- */
+.table-resumen-final {
+    border-collapse: collapse;
+    min-width: 80%;
+    margin-bottom: 20px;
+}
+
+.table-resumen-final td {
+    border: 1px solid #000;
+    padding: 2px 15px;
+    font-size: 0.75rem;
+}
+
+/* Color Celeste (como Rango de Fechas) */
+.resumen-label-main {
+    background-color: #bde0fe !important;
+    color: #000;
+    font-weight: 800;
+    text-align: center;
+    width: 150px;
+    vertical-align: middle;
+    font-size: 0.9rem;
+}
+
+.resumen-label-sub {
+    background-color: #bde0fe !important;
+    color: #000;
+    font-weight: 700;
+    text-align: center;
+    width: 150px;
+}
+
+/* Color Verde (como Valores Netos) */
+.resumen-value {
+    background-color: #e8f5e9 !important; /* Un verde muy claro para los datos */
+    text-align: right;
+    width: 150px;
+    font-weight: 700;
+    color: #333;
+}
+
+/* Ajuste para que el TOTAL final resalte más */
+.table-resumen-final tr:last-child .resumen-value {
+    background-color: #99d98c !important; /* Verde fuerte para el total final */
+    color: #000;
+}
+
+.table-resumen-final tr:last-child .resumen-label-sub {
+    background-color: #48cae4 !important; /* Cian para el label del total final */
+}
+
+.texto-cursor{
+    cursor:pointer !important;
+}
+
+.x-small { font-size: 0.7rem; }
+.w-90 { width: 95%; }
+
+/* Badges de Estado Modernos */
+.status-badge {
+    font-size: 0.65rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 6px;
+    display: inline-block;
+}
+
+.status-process {
+    background-color: #e8f5e9;
+    color: #2e7d32;
+    border: 1px solid #c8e6c9;
+}
+
+.status-finalized {
+    background-color: #f5f5f5;
+    color: #616161;
+    border: 1px solid #e0e0e0;
+}
+
+/* Inputs de Filtro */
+.form-control-sm, .input-group-sm > .form-control {
+    border-radius: 8px;
+}
+
+.table-sm th {
+    font-size: 0.75rem;
+    letter-spacing: 0.5px;
+    font-weight: 700;
+}
+
+.table-sm td {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    font-size: 0.85rem;
+}
+
+.pointer { cursor: pointer; transition: transform 0.1s; }
+.pointer:hover { transform: scale(1.2); }

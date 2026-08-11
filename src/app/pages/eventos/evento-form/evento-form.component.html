@@ -1,0 +1,100 @@
+<div class="form-card p-3">
+    <div class="title-banner text-center mb-4">PRESUPUESTO DE SERVICIOS</div>
+
+    <div *ngIf="mostrarAvisoDuplicado" class="alert alert-warning animate__animated animate__headShake py-2 small mb-3">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>
+        Ya existe un evento con este nombre. ¿Desea crearlo de todas formas?
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="submit()">
+        <div class="row g-3">
+            <!-- CLIENTE CON AUTOCOMPLETADO -->
+            <div class="col-md-4">
+                <div class="input-group-custom dropdown-container">
+                    <label>Cliente</label>
+                    <input type="text" 
+                        formControlName="de_maestro_visual" 
+                        (input)="onClienteInput()" 
+                        (blur)="onClienteBlur()" 
+                        placeholder="Escriba nombre del cliente..."
+                        autocomplete="off">
+                    
+                    <!-- Spinner -->
+                    <div *ngIf="buscandoCliente" class="spinner-container">
+                        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                    </div>
+                    
+                    <!-- Lista Desplegable -->
+                    <div class="custom-dropdown-list shadow-lg" *ngIf="showClientesDropdown">
+                        <div class="dropdown-option" *ngFor="let cl of clientesFiltrados" (click)="seleccionarCliente(cl)">
+                            <div class="fw-bold" style="font-size: 12px;">{{ cl.de_maestro }}</div>
+                            <div class="text-muted" style="font-size: 10px;">
+                                RUC: {{ cl.co_ruc || 'N/A' }} | Cód: {{ cl.co_maestro }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <div class="input-group-custom">
+                    <label>Nombre del Proveedor</label>
+                    <input type="text" formControlName="de_proveedor" class="bg-readonly" readonly>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="input-group-custom">
+                    <label>Pax</label>
+                    <input type="text" formControlName="nu_pax" placeholder="0">
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-4">
+                <div class="input-group-custom">
+                    <label>Nombre del Evento</label>
+                    <input type="text" formControlName="de_nombre_evento" placeholder="Ingrese nombre del evento...">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="input-group-custom">
+                    <label>Categoría</label>
+                    <input type="text" formControlName="de_categoria" placeholder="Categoría...">
+                </div>
+            </div>
+            <div class="col-md-5">
+                <div class="input-group-custom">
+                    <label>Fecha o Rango de fechas</label>
+                    <input type="text" #rangePicker placeholder="Seleccione fecha o rango..." class="bg-white cursor-pointer shadow-sm" readonly>
+                    <i class="fa-solid fa-calendar-days position-absolute" style="right: 12px; top: 12px; color: #0f3d2e; pointer-events: none;"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-4">
+                <div class="input-group-custom">
+                    <label>Invoice (Factura)</label>
+                    <input type="text" formControlName="de_invoice" placeholder="N° de factura...">
+                </div>
+            </div>
+            <div class="col-md-8">
+                <div class="input-group-custom">
+                    <label>Observaciones</label>
+                    <textarea formControlName="de_observacion" rows="1" placeholder="Notas adicionales..."></textarea>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mt-4">
+            <button type="button" class="btn btn-sm btn-light border px-4" (click)="cancel()">
+                <i class="fa-solid fa-xmark me-1"></i> Cancelar
+            </button>
+            <button type="submit" [class.btn-warning]="confirmadoManual" [class.btn-save]="!confirmadoManual" class="btn btn-sm px-4 fw-bold shadow-sm">
+                <i [class.fa-check]="!confirmadoManual" [class.fa-triangle-exclamation]="confirmadoManual" class="fa-solid me-1"></i>
+                {{ textoBoton }}
+            </button>
+        </div>
+    </form>
+</div>

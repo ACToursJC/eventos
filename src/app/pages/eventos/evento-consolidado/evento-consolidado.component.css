@@ -1,0 +1,83 @@
+/* Heredado de evento-presupuesto */
+.table-container-scroll {
+    max-height: 70vh;
+    overflow-y: auto;
+    overflow-x: auto;
+    border: 1px solid #dee2e6;
+    background: white;
+}
+
+.table-excel { width: 100%; border-collapse: collapse; font-size: 0.65rem; }
+.table-excel th, .table-excel td { border: 1px solid #000; padding: 2px; }
+
+.header-main { background-color: #001d3d; color: white; text-align: center; position: sticky; top: 0; z-index: 10; }
+.header-groups { position: sticky; top: 22px; z-index: 10; }
+.header-sub { position: sticky; top: 44px; z-index: 10; }
+
+.bg-blue-light { background-color: #bde0fe; color: #000; font-weight: bold; }
+.bg-green-light { background-color: #99d98c; color: #000; font-weight: bold; }
+.bg-blue-medium { background-color: #a2d2ff; color: #000; font-weight: bold; }
+.bg-blue-dark-total { background-color: #48cae4; color: #000; font-weight: bold; }
+
+.bg-green-strong-label { background-color: #99d98c; font-size: 0.6rem; }
+.bg-blue-medium-label { background-color: #a2d2ff; font-size: 0.6rem; }
+
+.cell-input { 
+    width: 100%; 
+    border: none; 
+    background: transparent; 
+    outline: none; 
+    padding: 2px; 
+    font-size: 0.65rem; 
+    font-weight: bold;
+}
+.cell-input:focus { background-color: #fff9c4; }
+
+.bg-green-cell { background-color: #e8f5e9; }
+.bg-blue-cell { background-color: #e3f2fd; }
+.bg-total-cell { background-color: #b2ebf2; }
+
+/* Indicador visual de que solo se puede reducir */
+.input-readonly { color: #666; cursor: not-allowed; }
+.input-editable { color: #0d6efd; text-decoration: underline dotted; }
+
+.row-totals {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    box-shadow: 0 -2px 5px rgba(0,0,0,0.1);
+}
+
+.table-resumen-final {
+    width: 350px;
+    border: 1px solid #000;
+}
+.resumen-label-sub { background: #f8f9fa; padding: 5px; font-size: 0.7rem; border: 1px solid #000; }
+.resumen-value { text-align: right; padding: 5px; font-size: 0.75rem; font-weight: bold; border: 1px solid #000; }
+
+.row-penalty td {
+    border-top: 1px dashed #fbd3d3 !important;
+}
+
+.input-editable {
+    color: #0d6efd;
+    text-decoration: underline dotted;
+    cursor: pointer;
+}
+
+.bg-penalty-label {
+    background-color: #ffdce0 !important;
+}
+
+.italic { font-style: italic; }
+
+/* Animación simple */
+.animate__fadeIn {
+    animation: fadeIn 0.3s;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+

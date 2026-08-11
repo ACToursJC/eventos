@@ -1,0 +1,991 @@
+<div class="content-container py-3">
+    <!-- Header (Se mantiene igual) -->
+    <div class="d-flex align-items-center border-bottom pb-2 mb-3">
+        <button class="btn btn-xs btn-outline-secondary me-2 shadow-sm" (click)='volver()'>
+            <i class="fa-solid fa-arrow-left"></i>
+        </button>
+        <div>
+            <h2 class="main-title mb-0 text-uppercase" *ngIf="evento">{{ evento.de_nombre_evento }}</h2>
+            <small class="text-muted x-small">Invoice: {{ evento?.de_invoice || '-' }}</small>
+        </div>
+        <div class="ms-auto d-flex gap-2">
+            <button *ngIf="hayOrdenesGeneradas" class="btn btn-xs btn-warning shadow-sm px-3 fw-bold text-dark" (click)="irAListadoOrdenes()">
+                <i class="fa-solid fa-list-check me-1"></i> VER ÓRDENES
+            </button>
+            <button class="btn btn-outline-info btn-sm-height w-100 fw-bold shadow-sm" (click)="agregarTablaPonentes()" [disabled]="poolPonentes.length > 0 || esModoLectura() || !idPresupuestoActivo">
+                <i class="fa-solid fa-user-tie me-2"></i> PONENTES
+            </button>
+            <button class="btn btn-xs btn-outline-primary shadow-sm px-3 fw-bold" (click)="showModalVariables = true">
+                <i class="fa-solid fa-gear me-1"></i> VARIABLES
+            </button>
+        </div>
+    </div>
+
+    <!-- PESTAÑAS NIVEL 1: GRUPOS -->
+    <ul class="nav nav-tabs custom-tabs mb-2" role="tablist">
+        <li class="nav-item d-flex align-items-center" *ngFor="let grupo of gruposJerarquia">
+            <div class="d-flex align-items-center me-1">
+                <!-- SE AÑADIÓ LA CLASE CONDICIONAL [class.tab-aprobado-link] -->
+                <button class="nav-link py-1 ps-3 pe-2" 
+                        [class.active]="grupoSeleccionadoNombre === grupo.nombre"
+                        [class.tab-aprobado-link]="grupo.tieneAprobada"
+                        (click)="cambiarGrupoTab(grupo.nombre)">
+                    <div class="d-flex align-items-center gap-2 x-small">
+                        <!-- ÍCONO CAMBIADO A BLANCO SI ESTÁ APROBADO -->
+                        <i *ngIf="grupo.tieneAprobada" class="fa-solid fa-check-double" [class.text-white]="grupo.tieneAprobada" [class.text-success]="!grupo.tieneAprobada"></i>
+                        <span class="text-uppercase fw-bold">{{ grupo.nombre }}</span>
+                    </div>
+                </button>
+                <button *ngIf="!grupo.tieneAprobada" 
+                        class="btn-delete-tab" 
+                        (click)="eliminarGrupoCompletoJerarquia(grupo)">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link text-primary fw-bold py-1 px-3 x-small border-0 bg-transparent" (click)="nuevaOpcionEnBlanco()">
+                <i class="fa-solid fa-plus-circle me-1"></i> NUEVO GRUPO
+            </button>
+        </li>
+    </ul>
+
+    <!-- PESTAÑAS NIVEL 2: OPCIONES DEL GRUPO -->
+    <div class="d-flex align-items-center justify-content-between mb-4 p-2 bg-light rounded-3 border animate__animated animate__fadeIn" 
+         *ngIf="grupoSeleccionadoNombre">
+        
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <small class="text-muted fw-bold x-small ms-2 me-2">VERSIONES:</small>
+            <ng-container *ngFor="let grupo of gruposJerarquia">
+                <ng-container *ngIf="grupo.nombre === grupoSeleccionadoNombre">
+                    <div class="d-flex align-items-center bg-white border rounded shadow-sm overflow-hidden" 
+                         *ngFor="let op of grupo.opciones"
+                         [style.border-left]="op.co_estado === 'A' ? '4px solid #198754' : ''">
+                        
+                        <!-- Botón de la Opción -->
+                        <button class="btn btn-xs border-0 px-3 py-1 transition-all"
+                                [class.btn-primary]="idPresupuestoActivo === op.id_presupuesto"
+                                [class.text-dark]="idPresupuestoActivo !== op.id_presupuesto"
+                                (click)="seleccionarPestana(op)">
+                            <div class="d-flex align-items-center gap-2">
+                                <i *ngIf="op.co_estado === 'A'" class="fa-solid fa-circle-check text-success"></i>
+                                <i *ngIf="op.nu_version === 99" class="fa-solid fa-receipt text-warning"></i>
+                                <span class="fw-bold">{{ op.de_nombre_opcion.includes(' - ') ? op.de_nombre_opcion.split(' - ')[1] : op.de_nombre_opcion }}</span>
+                            </div>
+                        </button>
+
+                        <!-- Icono Editar -->
+                        <i *ngIf="!esModoLectura() && op.nu_version !== 99" 
+                           class="fa-solid fa-pen-to-square mx-1 pointer text-muted" 
+                           style="font-size: 10px;"
+                           (click)="$event.stopPropagation(); editarNombreOpcion(op)"></i>
+
+                        <!-- BOTÓN X ELIMINAR OPCIÓN (Solo si el grupo no tiene aprobada) -->
+                        <button *ngIf="!grupo.tieneAprobada" 
+                                class="btn-delete-option"
+                                (click)="eliminarOpcionEspecifica(op)">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </ng-container>
+            </ng-container>
+            <button *ngIf="!grupoActualTieneAprobada()" 
+                class="nav-link text-primary fw-bold py-1 px-3 x-small border-0 bg-transparent" 
+                (click)="duplicarOpcionActual()">
+                <i class="fa-solid fa-plus-circle me-1"></i> AGREGAR OPCIÓN
+            </button>
+        </div>
+
+        <!-- <div class="pe-2" *ngIf="!grupoActualTieneAprobada()">
+            <button class="btn btn-sm btn-primary fw-bold shadow d-flex align-items-center gap-2 px-4 rounded-pill" 
+                    (click)="duplicarOpcionActual()">
+                <i class="fa-solid fa-plus-circle"></i> AGREGAR OPCIÓN
+            </button>
+        </div> -->
+    </div>
+
+    <div *ngIf="idPresupuestoActivo; else noOptionTemplate">
+        <div *ngIf="esUnaOrdenActual()" class="animate__animated animate__fadeIn">
+            <app-evento-presupuesto 
+                [dataInicial]="opcionesPresupuesto.find(o => o.id_presupuesto === idPresupuestoActivo)?.detallePresupuesto || []"
+                [cabecera]="opcionesPresupuesto.find(o => o.id_presupuesto === idPresupuestoActivo)">
+            </app-evento-presupuesto>
+        </div>
+
+        <div *ngIf="!esUnaOrdenActual()">
+            <!-- ÁREA DE CATEGORÍA, SUB-GRUPO Y PROVEEDOR -->
+            <div class="card shadow-sm border-0 rounded-3 p-2 mb-3 bg-white border-start border-4 border-primary" 
+                *ngIf="!grupoActualTieneAprobada()">
+                
+                <div class="row g-2 align-items-end">
+                    
+                    <!-- 1. CATEGORÍA -->
+                    <div class="col-md-3">
+                        <div class="input-group-custom dropdown-container">
+                            <label>Categoría</label>
+                            <input type="text" [(ngModel)]="grupoInput" (input)="onGrupoChange()" (focus)="showGroups = true" placeholder="Buscar categoría...">
+                            <button class="btn-save-mini" (click)="guardarNuevoGrupo()"><i class="fa-solid fa-folder-plus"></i></button>
+                            <div class="custom-dropdown-list shadow-lg" *ngIf="showGroups && filteredGrupos.length > 0">
+                                <div class="dropdown-option d-flex justify-content-between align-items-center" *ngFor="let g of filteredGrupos">
+                                    <div class="flex-grow-1" (click)="seleccionarGrupo(g)"><i class="fa-solid fa-folder me-2 text-warning"></i>{{ g.de_grupo }}</div>
+                                    <i class="fa-solid fa-xmark text-danger px-2 pointer icon-delete-hover" (click)="$event.stopPropagation(); confirmarEliminarGrupo(g)"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. SUB-GRUPO -->
+                    <div class="col-md-3">
+                        <div class="input-group-custom dropdown-container">
+                            <label>Sub-Grupo</label>
+                            <input type="text" [(ngModel)]="subGrupoInput" (input)="onSubChange()" (focus)="showSubs = true" placeholder="Sub-grupo..." [disabled]="!idGrupoSeleccionado">
+                            <button class="btn-save-mini" (click)="guardarNuevoSubGrupo()"><i class="fa-solid fa-folder-plus"></i></button>
+                            <div class="custom-dropdown-list shadow-lg" *ngIf="showSubs && filteredSubs.length > 0">
+                                <div class="dropdown-option d-flex justify-content-between align-items-center" *ngFor="let s of filteredSubs">
+                                    <div class="flex-grow-1" (click)="seleccionarSub(s)"><i class="fa-solid fa-tag me-2 text-info"></i>{{ s.de_subgrupo }}</div>
+                                    <i class="fa-solid fa-xmark text-danger px-2 pointer icon-delete-hover" (click)="$event.stopPropagation(); confirmarEliminarSubGrupo(s)"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. PROVEEDOR CON AUTOBÚSQUEDA -->
+                    <div class="col-md-3">
+                        <div class="input-group-custom dropdown-container">
+                            <label>Proveedor / Servicio</label>
+                            <input type="text" 
+                                [(ngModel)]="proveedorInput" 
+                                (input)="buscarProveedorSuperior()" 
+                                (focus)="showProveedorDropdown = true"
+                                placeholder="Escriba proveedor..." 
+                                class="text-uppercase fw-bold">
+                            
+                            <div class="custom-dropdown-list shadow-lg" *ngIf="showProveedorDropdown && filteredProveedoresSuperior.length > 0">
+                                <div class="dropdown-option" *ngFor="let t of filteredProveedoresSuperior" (click)="seleccionarProveedorSuperior(t)">
+                                    <i class="fa-solid fa-fine-circle-info me-2 text-primary"></i>{{ t.de_serv }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. BOTÓN ACCIÓN -->
+                    <div class="col-md-3">
+                        <button class="btn btn-dark btn-sm-height w-100 fw-bold shadow-sm" (click)="crearYAgregar()">
+                            <i class="fa-solid fa-plus me-2"></i> AGREGAR CATEGORÍA
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- TABLA DE PONENTES -->
+            <div *ngIf="idPresupuestoActivo && poolPonentes && poolPonentes.length > 0" class="mb-4 animate__animated animate__fadeIn">
+                <div class="group-banner d-flex justify-content-between align-items-center px-2 py-1 bg-info text-dark rounded-top-2">
+                    <span class="x-small fw-bold">
+                        <i class="fas fa-microphone-lines me-2"></i>LISTADO DE PONENTES DEL EVENTO
+                    </span>
+                    <div class="d-flex gap-2" *ngIf="!esModoLectura()">
+                        <!-- Botón de Eliminar (Limpia la tabla) -->
+                        <button class="btn btn-xs btn-outline-danger border-0" (click)="eliminarPonentes()">Eliminar</button>
+                        <!-- BOTÓN GUARDAR (NUEVO) -->
+                        <button class="btn btn-save-block btn-xs" (click)="guardarPonentesManual()">Guardar Ponentes</button>
+                        <!-- Botón Añadir Fila -->
+                        <button class="btn btn-xs btn-outline-dark border-0" (click)="agregarFilaPonente()">+ Ponente</button>
+                    </div>
+                </div>
+                <div class="table-outer-wrapper shadow-sm bg-white">
+                    <table class="table-excel">
+                        <thead>
+                            <tr class="header-sub text-center bg-info bg-opacity-10">
+                                <th class="col-check">
+                                    <input type="checkbox" (change)="togglePonentes($event)" [disabled]="!esLaAprobada()">
+                                </th>
+                                <th class="x-small">N° DOC</th>
+                                <th class="x-small" style="width: 250px;">NOMBRE DEL PONENTE</th>
+                                <th class="x-small">COSTO NETO</th>
+                                <th class="x-small">PAX</th>
+                                <th class="x-small">DÍAS</th>
+                                <th class="x-small">RETENCIONES</th>
+                                <th class="x-small">IGV REFACT.</th>
+                                <th class="x-small">OTROS IMP.</th>
+                                <th class="x-small bg-blue-dark-total text-white">TOTAL</th>
+                                <th *ngIf="!esModoLectura()"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr *ngFor="let p of poolPonentes; let idx = index">
+                                <td class="text-center">
+                                    <input type="checkbox" [(ngModel)]="p.selected" [disabled]="!esLaAprobada()">
+                                </td>
+                                <td><input type="text" [(ngModel)]="p.nu_documento" class="cell-input"></td>
+                                <td><input type="text" [(ngModel)]="p.de_nombre" class="cell-input text-uppercase"></td>
+                                
+                                <!-- Costo Neto + Calc -->
+                                <td class="bg-green-cell">
+                                    <div class="d-flex align-items-center px-1">
+                                        <input type="number" [(ngModel)]="p.mo_neto_ponencia" (input)="calcularPonente(p)" class="cell-input text-end">
+                                        <i class="fa-solid fa-calculator ms-1 text-primary pointer calc-icon" (click)="abrirCalculadora(p, 'mo_neto_ponencia', $event)"></i>
+                                    </div>
+                                </td>
+
+                                <td><input type="number" [(ngModel)]="p.nu_personas" (input)="calcularPonente(p)" class="cell-input text-center"></td>
+                                <td><input type="number" [(ngModel)]="p.nu_serv_dias" (input)="calcularPonente(p)" class="cell-input text-center"></td>
+                                
+                                <!-- Retenciones + Calc -->
+                                <td class="bg-green-cell">
+                                    <div class="d-flex align-items-center px-1">
+                                        <input type="number" [(ngModel)]="p.mo_retenciones" (input)="calcularPonente(p)" class="cell-input text-end">
+                                        <i class="fa-solid fa-calculator ms-1 text-primary pointer calc-icon" (click)="abrirCalculadora(p, 'mo_retenciones', $event)"></i>
+                                    </div>
+                                </td>
+
+                                <td class="text-end x-small">{{ p.mo_igv_refacturacion | number:'1.2-2' }}</td>
+
+                                <!-- Otros Impuestos + Calc -->
+                                <td class="bg-green-cell">
+                                    <div class="d-flex align-items-center px-1">
+                                        <input type="number" [(ngModel)]="p.mo_otros_impuestos" (input)="calcularPonente(p)" class="cell-input text-end">
+                                        <i class="fa-solid fa-calculator ms-1 text-primary pointer calc-icon" (click)="abrirCalculadora(p, 'mo_otros_impuestos', $event)"></i>
+                                    </div>
+                                </td>
+
+                                <td class="text-end fw-bold bg-total-cell">{{ p.mo_total | number:'1.2-2' }}</td>
+                                <td class="text-center" *ngIf="!esModoLectura()">
+                                    <i class="fas fa-times text-danger pointer" (click)="poolPonentes.splice(idx, 1)"></i>
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot class="bg-light fw-bold x-small">
+                            <tr>
+                                <td colspan="2" class="text-end text-info">SUB-TOTAL PONENTES:</td>
+                                
+                                <!-- Costo Neto -->
+                                <td class="text-end">{{ sumarColumnaPonentes('mo_neto_ponencia') | number:'1.2-2' }}</td>
+                                
+                                <!-- Pax y Días (vacíos o podrías sumarlos si es relevante) -->
+                                <td colspan="2"></td>
+                                
+                                <!-- Retenciones -->
+                                <td class="text-end">{{ sumarColumnaPonentes('mo_retenciones') | number:'1.2-2' }}</td>
+                                
+                                <!-- IGV Refact. -->
+                                <td class="text-end">{{ sumarColumnaPonentes('mo_igv_refacturacion') | number:'1.2-2' }}</td>
+                                
+                                <!-- Otros Imp. -->
+                                <td class="text-end">{{ sumarColumnaPonentes('mo_otros_impuestos') | number:'1.2-2' }}</td>
+                                
+                                <!-- TOTAL FINAL -->
+                                <td class="text-end bg-total-cell text-dark" style="font-size: 11px;">
+                                    {{ sumarColumnaPonentes('mo_total') | number:'1.2-2' }}
+                                </td>
+                                
+                                <td *ngIf="!esModoLectura()"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TABLAS CON DRAG & DROP -->
+            <div [class.modo-historial]="esModoLectura()" cdkDropListGroup>
+                <div *ngFor="let bloque of poolGrupos" class="mb-4" [id]="'grupo-' + bloque.id_grupo + '-' + (bloque.id_subgrupo || '0')">
+                    <div class="group-banner d-flex justify-content-between align-items-center px-2 py-1 bg-dark text-white rounded-top-2">
+                        <span class="x-small fw-bold">
+                            <i class="fas fa-folder-open text-warning me-2"></i>{{ bloque.de_grupo }} > {{ bloque.de_subgrupo }}
+                            <span *ngIf="!bloque.isSaved" class="ms-2 badge bg-danger animate__animated animate__pulse animate__infinite" style="font-size: 9px;">PENDIENTE</span>
+                        </span>
+                        <div class="d-flex gap-2" *ngIf="!esModoLectura() && !grupoActualTieneAprobada()">
+                            <button class="btn btn-xs btn-outline-danger border-0" (click)="eliminarGrupoCompleto(bloque)">Eliminar</button>
+                            <button class="btn btn-save-block btn-xs" (click)="guardarBloque(bloque)">Guardar</button>
+                            <button class="btn btn-xs btn-outline-light border-0" (click)="agregarFila(bloque, bloque.de_proveedor_bloque)">+ Fila</button>
+                        </div>
+                    </div>
+
+                    <div class="table-outer-wrapper shadow-sm bg-white">
+                        <table class="table-excel">
+                            <thead>
+                                <tr class="header-sub text-center">
+                                    <th rowspan="2" style="width: 25px;"></th> 
+                                    <th rowspan="2" class="col-check">
+                                        <input type="checkbox" [(ngModel)]="bloque.checkboxMaestro" (change)="toggleAll(bloque)" 
+                                            [disabled]="(grupoActualTieneAprobada() && !esLaAprobada()) || (esLaAprobada() && !bloqueTieneItemsAgregables(bloque))">
+                                    </th>
+                                    <th rowspan="2" class="col-tipo">Proveedor</th>
+                                    
+                                    <!-- Pasajeros Dinámico -->
+                                    <th *ngIf="!esLaAprobada()" rowspan="2" class="col-pax">Pasaj.</th>
+                                    <th *ngIf="esLaAprobada()" colspan="3" class="bg-blue-light border-dark">Pasajeros</th>
+                                    
+                                    <th rowspan="2" class="col-serv">Serv.</th>
+                                    <th rowspan="2" class="col-detalle">Detalle</th>
+                                    <th rowspan="2" class="col-fecha">Fechas</th>
+                                    
+                                    <!-- VALORES NETOS (Con columnas de unitarios ampliadas) -->
+                                    <th colspan="6" class="bg-green-light">VALORES NETOS</th>
+                                    
+                                    <!-- FEE -->
+                                    <th colspan="3" class="bg-blue-medium">FEE</th>
+                                    
+                                    <!-- OTROS: Columna única -->
+                                    <th rowspan="2" class="col-otros-unica" style="background-color: #fff3e0 !important; border-bottom: 1px solid #444;">OTROS</th>
+                                    <!-- SERVICIO: Columna única reducida -->
+                                    <th rowspan="2" class="col-servicio-unica" style="background-color: #f3e5f5 !important; border-bottom: 1px solid #444;">SERVICIO</th>
+                                    
+                                    <th rowspan="2" class="bg-blue-dark-total col-total-final">TOTAL</th>
+                                    <th rowspan="2" class="col-check" *ngIf="!esModoLectura()"></th>
+                                </tr>
+                                
+                                <tr class="header-sub text-center">
+                                    <!-- Sub-pasajeros -->
+                                    <th *ngIf="esLaAprobada()" class="col-pax bg-blue-light x-small">Pasaj.</th>
+                                    <th *ngIf="esLaAprobada()" class="col-pax bg-warning-light x-small">Totl.</th>
+                                    <th *ngIf="esLaAprobada()" class="col-pax bg-success-light x-small">Agr.</th>
+                                    
+                                    <!-- Sub-Netos (Unitarios con clase ampliada) -->
+                                    <th class="col-u-monto bg-green-strong-label">U.Afec</th>
+                                    <th class="col-monto bg-green-strong-label">T.Afec</th>
+                                    <th class="col-u-monto bg-green-strong-label">U.Inaf</th>
+                                    <th class="col-monto bg-green-strong-label">T.Inaf</th>
+                                    <th class="col-monto bg-green-strong-label">IGV</th>
+                                    <th class="col-monto bg-green-strong-label">Tarifa</th>
+                                    
+                                    <!-- Sub-Fee -->
+                                    <th class="col-monto bg-blue-medium-label">Base</th>
+                                    <th class="col-monto bg-blue-medium-label">IGV</th>
+                                    <th class="col-monto bg-blue-medium-label">Total</th>
+                                </tr>
+                            </thead>
+
+                            <tbody cdkDropList [cdkDropListData]="bloque.items" (cdkDropListDropped)="onDrop($event, bloque)">
+                                <tr *ngFor="let it of bloque.items; let idx = index" 
+                                    cdkDrag 
+                                    [cdkDragDisabled]="esModoLectura()" 
+                                    class="position-relative align-middle"
+                                    [ngClass]="{'bg-white': !it.tieneOrdenes, 'bg-light-order': it.tieneOrdenes}">
+                                    
+                                    <td class="text-center cursor-move" cdkDragHandle><i class="fa-solid fa-grip-vertical text-muted x-small"></i></td>
+                                    <td class="text-center">
+                                        <input type="checkbox" [(ngModel)]="it.selected" 
+                                            [disabled]="(grupoActualTieneAprobada() && !esLaAprobada()) || (esLaAprobada() && it.nu_pax_agregar <= 0 && it.tp_movimiento !== 'P')">
+                                    </td>
+
+                                    <!-- CAMPO TIPO -->
+                                    <td class="position-relative" (mouseleave)="it.showTipoTooltip = false">
+                                        <div class="d-flex align-items-center">
+                                            <input type="text" [(ngModel)]="it.de_serv" 
+                                                (input)="buscarTipo(it)" 
+                                                (ngModelChange)="marcarCambio(bloque)" 
+                                                class="cell-input"
+                                                [ngClass]="{'text-muted italic': it.tieneOrdenes}"
+                                                [disabled]="it.tieneOrdenes || esModoLectura()"
+                                                (mouseenter)="it.showTipoTooltip = true">
+                                            
+                                            <i *ngIf="!it.tieneOrdenes && !esModoLectura()" 
+                                            class="fa-solid fa-expand ms-1 text-muted pointer" 
+                                            style="font-size: 9px; opacity: 0.5;"
+                                            (click)="abrirEditorTipo(it)"></i>
+                                        </div>
+
+                                        <div class="types-dropdown shadow" *ngIf="it.showTipos">
+                                            <div *ngFor="let t of it.filteredTipos" (click)="seleccionarTipo(t, it)" class="type-option x-small">{{t.de_serv}}</div>
+                                        </div>
+
+                                        <div class="custom-detalle-tooltip shadow-lg animate__animated animate__fadeIn animate__faster" 
+                                            *ngIf="it.showTipoTooltip && it.de_serv"
+                                            style="border-top: 2px solid #0d6efd;">
+                                            <div class="tooltip-header-simple d-flex justify-content-between align-items-center bg-primary text-white">
+                                                <span>VISTA PREVIA TIPO</span>
+                                                <i class="fa-solid fa-tag text-white"></i>
+                                            </div>
+                                            <div class="tooltip-body-text">{{ it.de_serv }}</div>
+                                        </div>
+                                    </td>
+                                    
+                                    <!-- Pasajeros -->
+                                    <td *ngIf="!esLaAprobada()">
+                                        <input type="number" [(ngModel)]="it.nu_personas" (input)="calcular(it)" class="cell-input text-center" [disabled]="it.tieneOrdenes">
+                                    </td>
+                                    <td *ngIf="esLaAprobada()" class="text-center x-small">{{ it.nu_pax_original }}</td>
+                                    <td *ngIf="esLaAprobada()" class="bg-warning-light">
+                                        <input type="number" [(ngModel)]="it.nu_pax_total" (input)="calcular(it, bloque, 'total')" class="cell-input text-center" [disabled]="it.tieneOrdenes">
+                                    </td>
+                                    <td *ngIf="esLaAprobada()" class="bg-success-light">
+                                        <input type="number" [(ngModel)]="it.nu_pax_agregar" (input)="calcular(it, bloque, 'agregar')" class="cell-input text-center">
+                                    </td>
+                                    
+                                    <td><input type="number" [(ngModel)]="it.nu_servicios" (input)="calcular(it)" class="cell-input text-center" [disabled]="it.tieneOrdenes"></td>
+
+                                    <!-- CAMPO DETALLE / PROVEEDOR (Aquí va el Tooltip de Órdenes) -->
+                                    <td class="position-relative" (mouseleave)="it.showDetalleTooltip = false; it.showOrdenesTooltip = false">
+                                        <div class="d-flex align-items-center">
+                                            <!-- Icono indicador de órdenes vinculadas -->
+                                            <i *ngIf="it.tieneOrdenes" 
+                                            class="fa-solid fa-file-invoice-dollar text-warning me-1"
+                                            style="font-size: 11px; cursor: help;"
+                                            (mouseenter)="it.showOrdenesTooltip = true"></i>
+
+                                            <input type="text" 
+                                                [(ngModel)]="it.de_provider" 
+                                                [(ngModel)]="it.de_proveedor" 
+                                                (ngModelChange)="marcarCambio(bloque)" 
+                                                class="cell-input"
+                                                [ngClass]="{'text-muted italic': it.tieneOrdenes}"
+                                                (mouseenter)="!it.tieneOrdenes ? it.showDetalleTooltip = true : it.showOrdenesTooltip = true"
+                                                [disabled]="it.tieneOrdenes || esModoLectura()">
+                                            
+                                            <i *ngIf="!it.tieneOrdenes && !esModoLectura()" 
+                                            class="fa-solid fa-expand ms-1 text-muted pointer" 
+                                            style="font-size: 9px; opacity: 0.5;"
+                                            (click)="abrirEditorDetalle(it)"></i>
+                                        </div>
+
+                                        <!-- TOOLTIP DE ÓRDENES VINCULADAS -->
+                                        <div class="custom-detalle-tooltip shadow-lg animate__animated animate__fadeIn animate__faster" 
+                                            *ngIf="it.showOrdenesTooltip && it.ordenesAsociadas?.length > 0"
+                                            style="border-top: 2px solid #ffc107; min-width: 220px; z-index: 999;">
+                                            <div class="tooltip-header-simple d-flex justify-content-between align-items-center bg-warning text-dark">
+                                                <span>ÓRDENES GENERADAS</span>
+                                                <i class="fa-solid fa-receipt"></i>
+                                            </div>
+                                            <div class="p-2 bg-white">
+                                                <div *ngFor="let ord of it.ordenesAsociadas" 
+                                                    (click)="verOrdenEspecifica(ord.id_presupuesto)"
+                                                    class="d-flex justify-content-between align-items-center p-1 border-bottom pointer-order-link">
+                                                    <div class="d-flex flex-column">
+                                                        <span class="fw-bold text-primary" style="font-size: 10px;">{{ ord.nro_orden }}</span>
+                                                        <small class="text-muted" style="font-size: 9px;">Fact: {{ ord.factura }} | {{ ord.fecha }}</small>
+                                                    </div>
+                                                    <i class="fa-solid fa-arrow-up-right-from-square text-muted" style="font-size: 9px;"></i>
+                                                </div>
+                                            </div>
+                                            <div class="tooltip-footer-hint">Click para ver detalle de la orden</div>
+                                        </div>
+
+                                        <!-- TOOLTIP DETALLE ORIGINAL -->
+                                        <div class="custom-detalle-tooltip shadow-lg animate__animated animate__fadeIn animate__faster" 
+                                            *ngIf="it.showDetalleTooltip && it.de_proveedor && !it.tieneOrdenes"
+                                            (click)="abrirEditorDetalle(it)">
+                                            <div class="tooltip-header-simple d-flex justify-content-between align-items-center">
+                                                <span>VISTA PREVIA DE DETALLE</span>
+                                                <i class="fa-solid fa-pen-to-square text-warning"></i>
+                                            </div>
+                                            <div class="tooltip-body-text">{{ it.de_proveedor }}</div>
+                                            <div class="tooltip-footer-hint">Haz clic aquí para editar</div>
+                                        </div>
+                                    </td>
+
+                                    <td class="position-relative col-fecha" (mouseleave)="it.showFechaTooltip = false">
+                                        <div class="date-cell-display x-small" 
+                                            (click)="!it.tieneOrdenes && $event.stopPropagation(); !it.tieneOrdenes && (it.showCalendar = !it.showCalendar)"
+                                            (mouseenter)="it.showFechaTooltip = true"
+                                            [ngClass]="{'text-muted': it.tieneOrdenes}">
+                                            {{ it.fe_rango || '...' }}
+                                        </div>
+
+                                        <div class="custom-detalle-tooltip shadow-lg animate__animated animate__fadeIn animate__faster" 
+                                            *ngIf="it.showFechaTooltip && it.fe_rango"
+                                            style="border-top: 2px solid #212529; min-width: 180px;">
+                                            <div class="tooltip-header-simple d-flex justify-content-between align-items-center bg-dark text-white">
+                                                <span>RANGO SELECCIONADO</span>
+                                                <i class="fa-solid fa-calendar-days text-warning"></i>
+                                            </div>
+                                            <div class="tooltip-body-text fw-bold text-center py-2">{{ it.fe_rango }}</div>
+                                        </div>
+
+                                        <div class="custom-calendar-popover" *ngIf="it.showCalendar && !it.tieneOrdenes" (click)="$event.stopPropagation()">
+                                            <div class="cal-header-nav d-flex justify-content-between p-1 bg-dark text-white x-small">
+                                                <button (click)="cambiarMes(-1)" class="btn-xs border-0 bg-transparent text-white">‹</button>
+                                                <span>{{ meses[viewDate.getMonth()] }}</span>
+                                                <button (click)="cambiarMes(1)" class="btn-xs border-0 bg-transparent text-white">›</button>
+                                            </div>
+                                            <div class="cal-grid">
+                                                <div class="cal-day x-small" *ngFor="let day of diasCalendario" (click)="day && seleccionarFecha(day, it)">
+                                                    {{ day?.getDate() }}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td class="bg-green-cell col-u-monto">
+                                        <div class="d-flex align-items-center px-1">
+                                            <input type="number" [(ngModel)]="it.mo_unitario_afec" (input)="calcular(it)" class="cell-input text-end" [disabled]="it.tieneOrdenes">
+                                            <i *ngIf="!it.tieneOrdenes" class="fa-solid fa-calculator ms-1 text-primary pointer calc-icon" (click)="abrirCalculadora(it, 'mo_unitario_afec', $event)"></i>
+                                        </div>
+                                    </td>
+                                    <td class="text-end x-small">{{ it.mo_total_afec | number:'1.2-2' }}</td>
+
+                                    <td class="bg-green-cell col-u-monto">
+                                        <div class="d-flex align-items-center px-1">
+                                            <input type="number" [(ngModel)]="it.mo_unitario_inafec" (input)="calcular(it)" class="cell-input text-end" [disabled]="it.tieneOrdenes">
+                                            <i *ngIf="!it.tieneOrdenes" class="fa-solid fa-calculator ms-1 text-primary pointer calc-icon" (click)="abrirCalculadora(it, 'mo_unitario_inafec', $event)"></i>
+                                        </div>
+                                    </td>
+                                    <td class="text-end x-small">{{ it.mo_total_inafec | number:'1.2-2' }}</td>
+                                    <td class="bg-green-cell">
+                                        <input type="number" [(ngModel)]="it.mo_igv" (input)="marcarIgvManual(it)" class="cell-input text-end" [disabled]="it.tieneOrdenes || esModoLectura()">
+                                    </td>
+                                    <td class="text-end x-small fw-bold">{{ it.mo_tarifa_total | number:'1.2-2' }}</td>
+
+                                    <td class="bg-blue-cell position-relative">
+                                        <input type="number" 
+                                            [(ngModel)]="it.mo_fee" 
+                                            (click)="!it.tieneOrdenes && $event.stopPropagation(); !it.tieneOrdenes && abrirSelectorFee(it)" 
+                                            (input)="calcular(it)" 
+                                            class="cell-input text-end"
+                                            [disabled]="it.tieneOrdenes || esModoLectura()">
+
+                                        <div class="fees-dropdown shadow-lg" *ngIf="it.showFees && !it.tieneOrdenes">
+                                            <div class="fee-option-custom p-2 border-bottom" style="background-color: #f8f9fa;">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <span class="fw-bold text-dark" style="font-size: 10px;">% TARIFA:</span>
+                                                    <select class="form-select form-select-sm py-0" [(ngModel)]="it.currentFeePct" (change)="seleccionarPorcentaje($event, it)" style="font-size: 11px; height: 24px; border: 1px solid #0d6efd;">
+                                                        <option [ngValue]="null">Seleccione %</option>
+                                                        <option *ngFor="let p of lista100" [ngValue]="p">{{ p }}%</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div class="fee-items-container" style="max-height: 200px; overflow-y: auto;">
+                                                <div *ngFor="let f of it.filteredFees" (click)="seleccionarFee(f, it)" class="fee-option d-flex justify-content-between x-small">
+                                                    <span class="text-start me-3">{{ f.desc }}</span>
+                                                    <span [style.color]="f.esPorcentaje ? '#d32f2f' : '#0d6efd'" class="fw-bold">
+                                                        {{ f.esPorcentaje ? (f.valor * 100) + '%' : (f.valor | number:'1.2-2') }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="text-end x-small">{{ it.mo_igv_fee | number:'1.2-2' }}</td>
+                                    <td class="text-end x-small">{{ it.mo_tot_fee | number:'1.2-2' }}</td>
+                                    <td class="position-relative col-otros-unica" style="background-color: #fff3e0;">
+                                        <div class="d-flex align-items-center justify-content-end px-1" 
+                                            (click)="!it.tieneOrdenes && $event.stopPropagation(); !it.tieneOrdenes && (it.showOtros = !it.showOtros)">
+                                            
+                                            <!-- Indicador si es porcentaje -->
+                                            <span class="x-small me-1 text-muted" *ngIf="it.fg_otros_pct === 'S'" style="font-size: 8px;">
+                                                ({{it.nu_otros_pct}}%)
+                                            </span>
+
+                                            <input type="number" 
+                                                [(ngModel)]="it.mo_otros" 
+                                                class="cell-input text-end" 
+                                                readonly 
+                                                style="cursor: pointer; background: transparent;" 
+                                                [disabled]="it.tieneOrdenes">
+                                        </div>
+
+                                        <!-- DROPDOWN OTROS IMPUESTOS -->
+                                        <div class="fees-dropdown shadow-lg p-2" *ngIf="it.showOtros && !it.tieneOrdenes" style="width: 160px; right: 0; z-index: 1000;">
+                                            <div class="border-bottom mb-2 pb-1 d-flex justify-content-between align-items-center">
+                                                <span class="fw-bold text-dark" style="font-size: 10px;">OTROS IMPUESTOS</span>
+                                                <i class="fa-solid fa-xmark text-muted pointer" (click)="it.showOtros = false"></i>
+                                            </div>
+
+                                            <!-- Opción 1: Monto Fijo / Calculadora -->
+                                            <div class="input-group-custom mb-2">
+                                                <label style="font-size: 9px;">MONTO FIJO</label>
+                                                <div class="d-flex align-items-center">
+                                                    <input type="number" 
+                                                        [(ngModel)]="it.mo_otros" 
+                                                        (input)="it.fg_otros_pct = 'N'; calcular(it)" 
+                                                        class="cell-input text-end bg-white border">
+                                                    <i class="fa-solid fa-calculator ms-1 text-primary pointer calc-icon" 
+                                                    (click)="$event.stopPropagation(); abrirCalculadora(it, 'mo_otros', $event)"></i>
+                                                </div>
+                                            </div>
+
+                                            <!-- Opción 2: Porcentaje -->
+                                            <div class="input-group-custom">
+                                                <label style="font-size: 9px;">% SOBRE T.AFEC</label>
+                                                <div class="d-flex align-items-center">
+                                                    <input type="number" 
+                                                        [(ngModel)]="it.nu_otros_pct" 
+                                                        (input)="it.fg_otros_pct = 'S'; calcular(it)" 
+                                                        class="cell-input text-end bg-white border"
+                                                        placeholder="0.00">
+                                                    <span class="ms-1 fw-bold text-muted">%</span>
+                                                </div>
+                                            </div>
+
+                                            <div class="mt-2 pt-2 border-top">
+                                                <button class="btn btn-xs btn-primary w-100" (click)="it.showOtros = false">Aplicar</button>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="position-relative col-servicio-unica" style="background-color: #f3e5f5;">
+                                        <input type="number" [(ngModel)]="it.mo_servicio" (click)="!it.tieneOrdenes && $event.stopPropagation(); !it.tieneOrdenes && (it.showServicios = !it.showServicios)" class="cell-input text-end" readonly style="cursor: pointer;" [disabled]="it.tieneOrdenes">
+                                        <div class="fees-dropdown shadow-lg" *ngIf="it.showServicios && !it.tieneOrdenes" style="width: 100px; right: 0;">
+                                            <div class="p-2 bg-light border">
+                                                <select class="form-select form-select-sm py-0" [(ngModel)]="it.currentServPct" (change)="seleccionarPctServicio($event, it)">
+                                                    <option [ngValue]="null">0%</option>
+                                                    <option *ngFor="let p of lista100" [ngValue]="p">{{ p }}%</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td class="bg-total-cell text-end fw-bold">{{ it.mo_total | number:'1.2-2' }}</td>
+                                    <td class="text-center">
+                                        <i *ngIf="!it.tieneOrdenes && (!esModoLectura() || esLaAprobada())" 
+                                        class="fas fa-times text-danger pointer" 
+                                        (click)="eliminarFila(bloque, idx)"></i>
+                                        <i *ngIf="it.tieneOrdenes" class="fa-solid fa-lock text-muted x-small"></i>
+                                    </td>
+                                </tr>
+                            </tbody>
+
+                            <tfoot class="bg-light fw-bold x-small">
+                                <tr>
+                                    <td colspan="3" class="text-end text-primary">SUB-TOTALES:</td>
+                                    <td [attr.colspan]="esLaAprobada() ? 6 : 4"></td>
+                                    
+                                    <td class="text-end col-u-monto">{{ sumarColumnaBloque(bloque, 'mo_unitario_afec') | number:'1.2-2' }}</td>
+                                    <td class="text-end">{{ sumarColumnaBloque(bloque, 'mo_total_afec') | number:'1.2-2' }}</td>
+                                    <td class="text-end col-u-monto">{{ sumarColumnaBloque(bloque, 'mo_unitario_inafec') | number:'1.2-2' }}</td>
+                                    <td class="text-end">{{ sumarColumnaBloque(bloque, 'mo_total_inafec') | number:'1.2-2' }}</td>
+                                    <td class="text-end">{{ sumarColumnaBloque(bloque, 'mo_igv') | number:'1.2-2' }}</td>
+                                    <td class="text-end">{{ sumarColumnaBloque(bloque, 'mo_tarifa_total') | number:'1.2-2' }}</td>
+                                    <td class="text-end">{{ sumarColumnaBloque(bloque, 'mo_fee') | number:'1.2-2' }}</td>
+                                    <td class="text-end">{{ sumarColumnaBloque(bloque, 'mo_igv_fee') | number:'1.2-2' }}</td>
+                                    <td class="text-end">{{ sumarColumnaBloque(bloque, 'mo_tot_fee') | number:'1.2-2' }}</td>
+                                    <td class="text-end col-otros-unica" style="background-color: #fff3e0; font-weight: normal;">
+                                        {{ sumarColumnaBloque(bloque, 'mo_otros') | number:'1.2-2' }}
+                                    </td>
+                                    <td class="text-end col-servicio-unica" style="background-color: #f3e5f5; font-weight: normal;">
+                                        {{ sumarColumnaBloque(bloque, 'mo_servicio') | number:'1.2-2' }}
+                                    </td>
+
+                                    <td class="text-end bg-total-cell small">{{ sumarColumnaBloque(bloque, 'mo_total') | number:'1.2-2' }}</td>
+                                    <td *ngIf="!esModoLectura()"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <ng-template #noOptionTemplate><div class="text-center py-5"><h4 class="text-muted x-small">Inicie diseñando una opción arriba</h4></div></ng-template>
+</div>
+
+<!-- BARRA INFERIOR -->
+<div class="fixed-bottom-bar bg-white px-3 shadow-lg">
+    <div class="container-fluid d-flex justify-content-between align-items-center h-100">
+        <div class="d-flex gap-1">
+            
+            <!-- 1. CHECK: Solo para la aprobada (para órdenes) -->
+            <button *ngIf="idPresupuestoActivo && poolGrupos.length > 0 && esLaAprobada()" 
+                    class="btn btn-sm fw-bold shadow-sm px-3"
+                    [ngClass]="hayAlgunDesmarcado() ? 'btn-outline-secondary' : 'btn-secondary'"
+                    (click)="toggleSeleccionarTodo()">
+                <i class="fa-solid" [ngClass]="hayAlgunDesmarcado() ? 'fa-square-check' : 'fa-square'"></i>
+                {{ hayAlgunDesmarcado() ? 'CHECK' : 'UNCHECK' }}
+            </button>
+
+            <!-- 2. GENERAR ORDEN -->
+            <button *ngIf="haySeleccionados()" 
+                    class="btn btn-warning btn-sm fw-bold shadow-sm px-3 animate__animated animate__pulse animate__infinite" 
+                    (click)="abrirModalOrden()">
+                GENERAR ORDEN
+            </button>
+
+            <!-- 3. ACCIONES DE DISEÑO (Si no hay selecciones) -->
+            <ng-container *ngIf="!haySeleccionados() && idPresupuestoActivo">
+                
+                <!-- APROBAR: Visible en todos los borradores si el grupo no tiene aprobada aún -->
+                <button *ngIf="!esLaAprobada() && !grupoActualTieneAprobada()" 
+                        class="btn btn-success btn-sm fw-bold shadow-sm px-3" 
+                        (click)="aprobarOpcionActual()">
+                    APROBAR
+                </button>
+                <!-- BOTÓN EXCEL CON OPCIONES (DROPUP) -->
+                <div class="btn-group dropup">
+                    <button type="button" 
+                            class="btn btn-outline-dark btn-sm fw-bold px-3 shadow-sm dropdown-toggle" 
+                            (click)="showExcelMenu = !showExcelMenu">
+                        <i class="fa-solid fa-file-excel me-1"></i> EXCEL
+                    </button>
+                    
+                    <!-- Usamos [class.show] para abrirlo manualmente -->
+                    <ul class="dropdown-menu shadow-lg border-dark p-0" 
+                        [class.show]="showExcelMenu"
+                        style="bottom: 100%; top: auto; margin-bottom: 5px;">
+                        
+                        <li>
+                            <a class="dropdown-item x-small py-2 pointer" (click)="exportarExcel('OPCION')">
+                                <i class="fa-solid fa-file-invoice me-2 text-primary"></i>IMPRIMIR OPCIÓN ACTUAL
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item x-small py-2 pointer" (click)="exportarExcel('GRUPO')">
+                                <i class="fa-solid fa-layer-group me-2 text-success"></i>IMPRIMIR GRUPO (APROBADO)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item x-small py-2 pointer" (click)="exportarExcel('ORDENES')">
+                                <i class="fa-solid fa-receipt me-2 text-warning"></i>IMPRIMIR ÓRDENES DE PAGO
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider m-0"></li>
+                        <li>
+                            <a class="dropdown-item x-small py-2 fw-bold pointer" (click)="exportarExcel('CONSOLIDADO')">
+                                <i class="fa-solid fa-database me-2 text-danger"></i>IMPRIMIR CONSOLIDADO TOTAL
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+                
+                <button class="btn btn-outline-info btn-sm fw-bold px-3 text-dark shadow-sm" (click)="abrirModalEmail()">EMAIL</button>
+
+                <!-- BORRAR: Visible si no es la aprobada y no es lectura forzada
+                <button class="btn btn-danger btn-xs fw-bold ms-2" 
+                        *ngIf="!esLaAprobada() && !grupoActualTieneAprobada()" 
+                        (click)="eliminarOpcionActual()">
+                    ELIMINAR GRUPO
+                </button> -->
+            </ng-container>
+        </div>
+
+        <div class="d-flex align-items-center gap-4">
+            <!-- TOTAL -->
+            <div class="summary-container d-flex gap-3 text-end me-2">
+                <div class="summary-group border-start ps-3">
+                    <span class="summary-label text-primary">TOTAL ACTUAL</span>
+                    <div class="summary-value-main text-dark">
+                        {{ sumarTodoElPool() | number:'1.2-2' }}
+                    </div>
+                </div>
+            </div>
+
+            <!-- GUARDAR TODO: Visible en borradores abiertos y en la aprobada -->
+            <button *ngIf="!esModoLectura()" 
+                    class="btn btn-primary btn-sm px-4 fw-bold rounded-pill shadow-sm" 
+                    (click)="generarOpcionCompleta()">
+                GUARDAR TODO
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- MODALES -->
+<div class="modal-backdrop-blur" *ngIf="isModalOrdenOpen" (click)="isModalOrdenOpen = false">
+    <div class="modal-card shadow-lg animate__animated animate__zoomIn animate__faster" style="width: 450px;" (click)="$event.stopPropagation()">
+        <div class="p-2 border-bottom d-flex justify-content-between align-items-center bg-warning text-dark rounded-top-3 x-small fw-bold">
+            DATOS DE LA ORDEN DE PAGO<button class="btn-close" (click)="isModalOrdenOpen = false"></button>
+        </div>
+        <div class="p-3 bg-white">
+            <div class="row g-2">
+                <!-- CAMPO ORDEN -->
+                <div class="col-12">
+                    <div class="input-group-custom x-small">
+                        <label>N° ORDEN</label>
+                        <input type="text" [(ngModel)]="formOrden.orden_pago" (blur)="verificarDuplicado('ORDEN')">
+                    </div>
+                    <small *ngIf="warningOrden" class="text-danger fw-bold">{{ warningOrden }}</small>
+                </div>
+
+                <div class="col-6">
+                    <div class="input-group-custom x-small">
+                        <label>FECHA</label>
+                        <input type="date" [(ngModel)]="formOrden.fecha" class="cell-input">
+                    </div>
+                </div>
+
+                <!-- CAMPO FACTURA -->
+                <div class="col-6">
+                    <div class="input-group-custom x-small">
+                        <label>N° FACTURA</label>
+                        <input type="text" [(ngModel)]="formOrden.factura" (blur)="verificarDuplicado('FACTURA')">
+                    </div>
+                    <small *ngIf="warningFactura" class="text-danger fw-bold">{{ warningFactura }}</small>
+                </div>
+
+                <div class="col-12">
+                    <div class="input-group-custom x-small">
+                        <label>OBSERVACIONES</label>
+                        <textarea [(ngModel)]="formOrden.observaciones" class="custom-input w-100" rows="2"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn btn-warning btn-sm w-100 fw-bold mt-3 shadow" 
+                    [disabled]="warningOrden || warningFactura"
+                    (click)="generarOrdenFinal()">
+                GENERAR ORDEN
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-backdrop-blur" *ngIf="isModalEmailOpen" (click)="isModalEmailOpen = false">
+    <div class="modal-card shadow-lg animate__animated animate__zoomIn animate__faster" style="width: 350px;" (click)="$event.stopPropagation()">
+      <div class="p-2 border-bottom d-flex justify-content-between align-items-center bg-light rounded-top-3 x-small fw-bold">ENVIAR OPCIÓN POR EMAIL<button class="btn-close" (click)="isModalEmailOpen = false"></button></div>
+      <div class="p-4 bg-white">
+        <div class="input-group-custom mb-3 x-small"><label>EMAIL</label><input type="email" [(ngModel)]="emailDestinatario" class="cell-input text-center"></div>
+        <button class="btn btn-primary btn-sm w-100 fw-bold shadow-sm rounded-pill" (click)="procesarEnvioEmail()">ENVIAR AHORA</button>
+      </div>
+    </div>
+</div>
+
+
+<!-- CALCULADORA FLOTANTE -->
+<div class="mini-calc-container shadow-lg animate__animated animate__fadeIn animate__faster" 
+     *ngIf="calcVisible" 
+     [ngStyle]="{'top.px': calcPos.y, 'left.px': calcPos.x}"
+     (click)="$event.stopPropagation()">
+    <div class="calc-header d-flex justify-content-between align-items-center bg-primary text-white p-1 px-2">
+        <span class="fw-bold" style="font-size: 9px;">CALCULADORA - {{ calcField === 'mo_unitario_afec' ? 'AFECTO' : 'INAFECTO' }}</span>
+        <i class="fa-solid fa-xmark pointer" (click)="calcVisible = false"></i>
+    </div>
+    <div class="p-2 bg-white border border-primary">
+        
+        <!-- BOTONES DE VARIABLES DINÁMICOS -->
+        <div class="mb-2 d-flex flex-wrap gap-1 border-bottom pb-2" *ngIf="variablesLista.length > 0">
+            <button *ngFor="let v of variablesLista" 
+                    (click)="insertarVariableEnCalc(v.codigo_param)"
+                    class="btn btn-xs btn-outline-secondary fw-bold"
+                    style="font-size: 10px; padding: 2px 5px;"
+                    [title]="'Valor: ' + v.valor_param">
+                {{ v.codigo_param }}
+            </button>
+        </div>
+
+        <input type="text" class="form-control form-control-sm mb-2 text-end fw-bold" 
+               [(ngModel)]="calcExpression" 
+               (input)="evaluarExpresion()"
+               placeholder="Ej: 200/@TC"
+               #calcInput>
+
+        <div class="d-flex justify-content-between align-items-center border-top pt-2">
+            <div class="text-muted" style="font-size: 10px;">Resultado: <b class="text-dark">{{ calcResult | number:'1.2-3' }}</b></div>
+            <button class="btn btn-xs btn-primary fw-bold px-3" (click)="aplicarResultadoCalc()">OK</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL DE VARIABLES GLOBALES Y PERSONALIZADAS -->
+<div class="modal-backdrop-blur" *ngIf="showModalVariables" (click)="showModalVariables = false">
+    <div class="modal-card shadow-lg p-0" style="width: 450px;" (click)="$event.stopPropagation()">
+        <div class="bg-dark text-white p-2 px-3 d-flex justify-content-between align-items-center">
+            <span class="x-small fw-bold">
+                <i class="fa-solid fa- calculator me-2 text-info"></i>VARIABLES DEL EVENTO
+            </span>
+            <i class="fa-solid fa-xmark pointer" (click)="showModalVariables = false"></i>
+        </div>
+        
+        <div class="p-3 bg-white">
+            <p class="text-muted mb-3" style="font-size: 10px; line-height: 1.2;">
+                <i class="fa-solid fa-info-circle me-1"></i>
+                Use el prefijo <b>@</b> para identificar variables en la calculadora (Ej: @FACTOR). 
+                Haga clic en el disco azul para guardar cada variable en la base de datos.
+            </p>
+
+            <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+                <table class="table table-sm align-middle mb-0" style="font-size: 11px;">
+                    <thead class="bg-light sticky-top">
+                        <tr>
+                            <th>IDENTIFICADOR</th>
+                            <th class="text-center">VALOR</th>
+                            <th style="width: 60px;">ACCIONES</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let v of variablesLista; let i = index">
+                            <td>
+                                <input type="text" [(ngModel)]="v.codigo_param" 
+                                    class="form-control form-control-sm fw-bold text-primary py-0" 
+                                    [disabled]="v.codigo_param.toUpperCase() === '@TC'"
+                                    placeholder="@Nombre">
+                            </td>
+                            <td>
+                                <input type="number" [(ngModel)]="v.valor_param" 
+                                    class="form-control form-control-sm text-center py-0" 
+                                    step="0.001">
+                            </td>
+                            <td class="text-center">
+                                <div class="d-flex gap-2 justify-content-center">
+                                    <!-- GUARDAR -->
+                                    <button class="btn btn-xs btn-link text-primary p-0" 
+                                            (click)="guardarVariableIndividual(v)" title="Guardar">
+                                        <i class="fa-solid fa-floppy-disk fs-6"></i>
+                                    </button>
+                                    <!-- BORRAR -->
+                                    <button *ngIf="v.codigo_param.toUpperCase() !== '@TC'"
+                                            class="btn btn-xs btn-link text-danger p-0" 
+                                            (click)="eliminarVariable(v, i)" title="Eliminar">
+                                        <i class="fa-solid fa-trash-can fs-6"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="d-flex gap-2 mt-3">
+                <button class="btn btn-outline-dark btn-xs w-100 fw-bold shadow-sm" (click)="agregarNuevaVariableFila()">
+                    <i class="fa-solid fa-plus me-1"></i> AGREGAR FILA
+                </button>
+                <button class="btn btn-primary btn-xs w-100 fw-bold shadow-sm" 
+                        (click)="showModalVariables = false; recalcularTodoElPresupuesto()">
+                    CERRAR Y RECALCULAR
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- MODAL EDITOR DE DETALLE LARGO -->
+<div class="modal-backdrop-blur" *ngIf="isEditorDetalleOpen" (click)="cerrarEditorDetalle(false)">
+    <div class="modal-card shadow-lg animate__animated animate__zoomIn animate__faster" 
+         style="width: 600px;" (click)="$event.stopPropagation()">
+        <div class="bg-dark text-white p-2 px-3 d-flex justify-content-between align-items-center rounded-top-3">
+            <span class="x-small fw-bold text-uppercase">
+                <i class="fa-solid fa-align-left me-2 text-info"></i>Editor de Contenido
+            </span>
+            <i class="fa-solid fa-xmark pointer" (click)="cerrarEditorDetalle(false)"></i>
+        </div>
+        <div class="p-3 bg-white">
+            <label class="x-small fw-bold text-muted mb-1">DETALLE / PROVEEDOR DEL SERVICIO</label>
+            <textarea class="form-control shadow-sm" 
+                      rows="10" 
+                      [(ngModel)]="tempDetalleTexto"
+                      style="font-size: 13px; border: 1px solid #ccc;"></textarea>
+            
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button class="btn btn-sm btn-light border px-4" (click)="cerrarEditorDetalle(false)">
+                    Cancelar
+                </button>
+                <button class="btn btn-sm btn-primary fw-bold px-4 shadow-sm" (click)="cerrarEditorDetalle(true)">
+                    APLICAR CAMBIOS
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- MODAL EDITOR DE TIPO LARGO -->
+<div class="modal-backdrop-blur" *ngIf="isEditorTipoOpen" (click)="cerrarEditorTipo(false)">
+    <div class="modal-card shadow-lg animate__animated animate__zoomIn animate__faster" 
+         style="width: 500px;" (click)="$event.stopPropagation()">
+        <div class="bg-primary text-white p-2 px-3 d-flex justify-content-between align-items-center rounded-top-3">
+            <span class="x-small fw-bold text-uppercase">
+                <i class="fa-solid fa-tag me-2"></i>Editor de Tipo de Servicio
+            </span>
+            <i class="fa-solid fa-xmark pointer" (click)="cerrarEditorTipo(false)"></i>
+        </div>
+        <div class="p-3 bg-white">
+            <label class="x-small fw-bold text-muted mb-1">NOMBRE DEL SERVICIO (TIPO)</label>
+            <textarea class="form-control shadow-sm" 
+                      rows="4" 
+                      [(ngModel)]="tempTipoTexto"
+                      style="font-size: 13px; border: 1px solid #ccc;"></textarea>
+            
+            <div class="d-flex justify-content-end gap-2 mt-3">
+                <button class="btn btn-sm btn-light border px-4" (click)="cerrarEditorTipo(false)">Cancelar</button>
+                <button class="btn btn-sm btn-primary fw-bold px-4 shadow-sm" (click)="cerrarEditorTipo(true)">APLICAR</button>
+            </div>
+        </div>
+    </div>
+</div>

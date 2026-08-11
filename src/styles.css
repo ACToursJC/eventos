@@ -1,1 +1,39 @@
-/* You can add global styles to this file, and also import other style files */
+/* Importar librerías */
+
+:root {
+  --sidebar-bg: #0f3d2e;
+  --sidebar-text-active: #0f3d2e;
+  --transition-speed: 0.3s;
+}
+
+body, html {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* Personalización de Tooltips de Bootstrap */
+.custom-tooltip .tooltip-inner {
+  background-color: #0f3d2e; /* El verde oscuro de tu sistema */
+  color: #ffffff;
+  padding: 8px 15px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+}
+
+.custom-tooltip .tooltip-arrow::before {
+  border-top-color: #0f3d2e !important;
+}
+
+/* Efecto suave de aparición */
+.tooltip.show {
+  opacity: 1;
+}
+
+/* Clase extra para el cursor */
+.texto-cursor {
+    cursor: pointer !important;
+}

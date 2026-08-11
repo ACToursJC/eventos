@@ -1,0 +1,520 @@
+/* 1. LAYOUT Y GENERALES */
+.content-container { 
+    max-width: 1750px; 
+    margin: 0 auto; 
+    padding-bottom: 120px; 
+    font-family: 'Segoe UI', sans-serif; 
+}
+.main-title { color: #0f3d2e; font-weight: 800; font-size: 1.1rem; }
+.x-small { font-size: 10px; }
+.cursor-move { cursor: move; }
+.text-primary { color: #0d6efd !important; }
+
+/* 2. SELECTORES Y INPUTS */
+.input-group-custom {
+    position: relative;
+    border: 1px solid #ced4da;
+    border-radius: 8px;
+    padding: 6px 12px;
+    background: white;
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    margin-top: 12px;
+}
+.input-group-custom label {
+    position: absolute;
+    top: -10px; left: 10px;
+    background: white;
+    padding: 0 6px;
+    font-size: 10px; font-weight: 800; color: #0f3d2e;
+    text-transform: uppercase;
+    pointer-events: none;
+}
+.input-group-custom input {
+    width: 100%; border: none !important; outline: none !important;
+    font-size: 0.8rem; font-weight: 600; background: transparent;
+}
+
+/* 3. DESPLEGABLES (Fusión de selectores para ahorrar espacio) */
+.custom-dropdown-list, .types-dropdown, .fees-dropdown, .custom-calendar-popover, .custom-tooltip-ordenes {
+    position: absolute !important;
+    z-index: 999999 !important;
+    background: white !important;
+    border: 1px solid #333 !important;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2) !important;
+    overflow-y: auto;
+}
+
+.custom-dropdown-list, .types-dropdown { top: 100%; left: 0; width: 100%; max-height: 250px; }
+.types-dropdown { width: 350px !important; }
+
+.fees-dropdown { top: 100%; right: 0; width: 450px; max-height: 280px; }
+
+.dropdown-option, .type-option, .fee-option { 
+    padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #eee; 
+    font-size: 0.7rem; color: #333; display: block;
+}
+.dropdown-option:hover, .type-option:hover, .fee-option:hover { 
+    background: #f0f4ff !important; color: #0d6efd !important; font-weight: bold; 
+}
+
+/* 4. TABLA EXCEL */
+.table-excel { width: 100%; border-collapse: collapse; font-size: 0.65rem; table-layout: fixed; }
+.table-excel th, .table-excel td { border: 1px solid #444; padding: 2px; position: relative; white-space: nowrap; }
+
+.col-check { width: 25px; } .col-tipo { width: 106px; } .col-pax { width: 55px; }       
+.col-serv { width: 35px; } .col-detalle { width: 90px; } .col-fecha { width: 90px; }
+.col-monto { width: 100px; } .col-total-final { width: 85px; }
+
+.cell-input { width: 100%; border: none; background: transparent; outline: none; font-size: 0.68rem; padding: 0px; height: 22px; }
+.cell-input:focus { background: #fff9c4; }
+
+/* mi-componente.component.css */
+
+/* Firefox */
+input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+/* Chrome, Edge y Safari */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* 5. FILAS ESPECIALES */
+.fila-bloqueada { background-color: #fcfcfc !important; }
+.fila-bloqueada .cell-input:disabled { color: #888; background: transparent; cursor: not-allowed; }
+.disabled-div { cursor: not-allowed; opacity: 0.7; }
+
+/* 6. TOOLTIP DE ÓRDENES (Simplificado) */
+.custom-tooltip-ordenes { top: 100%; left: 50%; transform: translateX(-50%); width: 280px; border: 1px solid #ced4da; }
+.tooltip-header { background: #212529; color: #ffc107; padding: 7px 12px; font-size: 10px; font-weight: 700; }
+.tooltip-item { padding: 10px 12px; border-bottom: 1px solid #eee; cursor: pointer; transition: all 0.2s; background: #fff; }
+.tooltip-item:hover { background-color: #fffde7; }
+
+/* 7. CALENDARIO Y FEE */
+.custom-calendar-popover { top: 100%; left: 0; width: 250px !important; border: 1px solid #0f3d2e; border-radius: 8px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); padding: 8px; }
+.cal-day { height: 30px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.cal-day:hover { background-color: #e8f5e9; }
+
+.date-cell-display { 
+    cursor: pointer; background: #f9f9f9; border: 1px solid #eee; border-radius: 3px; 
+    height: 22px; line-height: 20px; text-align: center; overflow: hidden; text-overflow: ellipsis;
+}
+
+.fee-option-custom select { border: 1px solid #ced4da; border-radius: 4px; padding: 2px 5px; cursor: pointer; background: white; }
+.bg-highlight { background-color: #e3f2fd !important; border-left: 3px solid #0d6efd; }
+.selected-row { background-color: #fff9c4 !important; font-weight: bold; }
+
+/* 8. MODALES Y BARRAS */
+.modal-backdrop-blur {
+    position: fixed !important; top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(5px);
+    display: flex; justify-content: center; align-items: center; z-index: 999999;
+}
+.modal-card { background: white; border-radius: 15px; position: relative; overflow: hidden; }
+
+.fixed-bottom-bar { position: fixed; bottom: 0; left: 0; width: 100%; height: 60px; background: white; border-top: 1px solid #ddd; z-index: 1000; }
+.fixed-bottom-bar .container-fluid { height: 100%; }
+
+/* 9. RESUMEN FINANCIERO */
+.summary-container { line-height: 1.1; display: flex; gap: 1rem; text-align: right; }
+.summary-group { display: flex; flex-direction: column; justify-content: center; }
+.summary-label { font-size: 9px; font-weight: 800; color: #888; text-transform: uppercase; }
+.summary-value { font-size: 13px; font-weight: 700; font-family: monospace; }
+.summary-value-main { font-size: 18px; font-weight: 900; color: #0f3d2e; }
+.summary-val-compact { font-size: 1.3rem; font-weight: 900; }
+
+/* 10. COLORES Y BOTONES */
+.header-sub { background-color: #f1f3f5; font-weight: 800; }
+.bg-green-light { background: #99d98c !important; }
+.bg-blue-light { background: #bde0fe !important; }
+.bg-warning-light { background: #fff3cd !important; }
+.bg-success-light { background: #d1e7dd !important; }
+.bg-blue-medium { background: #a2d2ff !important; }
+.bg-blue-dark-total { background: #48cae4 !important; }
+.bg-total-cell { background-color: #b2ebf2; font-weight: 700 !important; }
+
+.btn-xs { padding: 1px 6px; font-size: 0.6rem; border-radius: 3px; }
+.btn-sm { padding: 3px 10px; font-size: 0.7rem; border-radius: 15px; }
+.btn-sm-height { padding: 13px 10px; font-size: 0.7rem; border-radius: 15px; }
+.btn-save-block { background: #27ae60; color: white; border: none; font-size: 0.6rem; font-weight: 800; padding: 2px 10px; }
+
+/* 11. DRAG & DROP PREVIEW */
+.cdk-drag-preview {
+    background: white; display: table; width: 100%;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+.drag-placeholder-row { background: #ececec !important; height: 40px; }
+
+.icon-delete-hover:hover {
+    background-color: #ffeeee;
+    border-radius: 4px;
+}
+.dropdown-option {
+    display: flex;
+    align-items: center;
+    padding: 5px 10px;
+}
+
+/* 1. Asegurar que SweetAlert esté por encima de todo */
+::ng-deep .swal2-container {
+    z-index: 99999 !important;
+}
+
+/* 2. El dropdown debe tener un z-index alto, pero menor al de las modales */
+.custom-dropdown-list {
+    position: absolute;
+    z-index: 1000; /* Un valor estándar para dropdowns */
+    background: white;
+    width: 100%;
+    max-height: 250px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    /* ... resto de tus estilos ... */
+}
+
+/* 3. Evitar que el contenedor del input recorte la modal */
+.dropdown-container {
+    position: relative;
+    overflow: visible !important; /* Muy importante para que no tape lo que sale de él */
+}
+
+.mini-calc-container {
+    position: fixed;
+    width: 220px;
+    z-index: 1000000;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.calc-header {
+    cursor: move;
+    border-radius: 6px 6px 0 0;
+}
+
+.calc-icon {
+    font-size: 10px;
+    opacity: 0.5;
+    transition: opacity 0.2s;
+}
+
+.calc-icon:hover {
+    opacity: 1;
+    transform: scale(1.2);
+}
+
+.mini-calc-container input {
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 14px;
+}
+
+/* AJUSTE DE COLUMNAS UNITARIAS PARA QUE QUEPA LA CALCULADORA */
+.col-u-monto { 
+    width: 135px !important; /* Ampliado de 100px */
+}
+
+/* AJUSTE DE COLUMNA SERVICIO PARA REDUCIR TAMAÑO */
+.col-servicio-unica {
+    width: 68px !important; /* Tamaño reducido */
+    font-size: 0.6rem;
+}
+
+/* Mantenemos el resto de estilos */
+.table-excel th, .table-excel td { 
+    border: 1px solid #444; 
+    padding: 2px; 
+    white-space: nowrap; 
+}
+
+.mini-calc-container {
+    position: fixed; width: 220px; z-index: 1100; border-radius: 6px; overflow: hidden;
+}
+
+.calc-icon {
+    font-size: 11px;
+    color: #0d6efd;
+    cursor: pointer;
+    padding: 4px;
+}
+
+.calc-icon:hover { color: #000; transform: scale(1.2); }
+
+/* Permitir que el calendario y calculadora se vean fuera de la celda */
+.table-outer-wrapper {
+    overflow: visible !important; 
+}
+
+.table-excel td {
+    overflow: visible !important; /* Evita que el calendario se corte */
+    position: relative;
+}
+
+/* Ajuste específico para la celda de fecha */
+.col-fecha {
+    width: 95px !important;
+    position: relative;
+}
+
+/* Asegurar visibilidad del popover */
+.custom-calendar-popover {
+    position: absolute !important;
+    top: 100% !important;
+    left: 0 !important;
+    z-index: 999999 !important; /* Por debajo de la calculadora pero sobre la tabla */
+    background: white;
+    border: 1px solid #0f3d2e;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    width: 200px !important;
+}
+
+/* DISEÑO PERSONALIZADO PARA EL BOTÓN DE T.C. */
+.btn-tc-monitor {
+    background-color: #f8f9fa;
+    border: 1.5px solid #0f3d2e;
+    color: #0f3d2e;
+    border-radius: 20px; /* Estilo píldora */
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+}
+
+.btn-tc-monitor:hover {
+    background-color: #0f3d2e;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(15, 61, 46, 0.3) !important;
+    transform: translateY(-1px);
+}
+
+.btn-tc-monitor i {
+    color: #28a745; /* Verde dinero para el icono */
+    font-size: 0.85rem;
+}
+
+.btn-tc-monitor:hover i {
+    color: #ffffff;
+}
+
+/* Label pequeño dentro del botón */
+.tc-label {
+    font-size: 8px;
+    text-transform: uppercase;
+    opacity: 0.8;
+    margin-right: 2px;
+}
+
+.tc-value {
+    font-family: 'Courier New', Courier, monospace; /* Estilo numérico */
+    font-size: 11px;
+}
+
+.modal-vars-header {
+    background: #0f3d2e !important;
+    color: white;
+    border-bottom: 3px solid #28a745;
+}
+
+/* TOOLTIP PARA DETALLE */
+.custom-detalle-tooltip {
+    position: absolute;
+    bottom: 105%;
+    left: 0;
+    width: 380px;
+    background: #1a1d21;
+    color: #ffffff;
+    border-radius: 8px;
+    z-index: 999999;
+    border: 1px solid #444;
+    cursor: pointer;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5) !important;
+    pointer-events: auto; 
+}
+
+
+.custom-detalle-tooltip:hover {
+    transform: scale(1.02);
+    border-color: #ffc107;
+}
+
+.tooltip-header-simple {
+    background: #000;
+    color: #0d6efd;
+    font-size: 9px;
+    font-weight: 800;
+    padding: 5px 10px;
+    border-bottom: 1px solid #333;
+    border-radius: 8px 8px 0 0;
+}
+
+.tooltip-body-text {
+    padding: 12px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    white-space: normal !important;
+    word-break: break-word !important;
+    max-height: 250px;
+    overflow-y: auto;
+    color: #ddd;
+}
+
+.tooltip-footer-hint {
+    background: #25292e;
+    font-size: 8.5px;
+    color: #888;
+    text-align: center;
+    padding: 4px;
+    border-radius: 0 0 8px 8px;
+    font-style: italic;
+}
+
+/* Evitar que la tabla recorte el tooltip */
+.table-excel td.position-relative {
+    overflow: visible !important;
+}
+
+.date-cell-display {
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 80px; /* Ajusta según tu columna */
+}
+
+.bg-light-order {
+    background-color: #f8f9fa !important;
+}
+
+.text-muted.italic {
+    color: #8e8e8e !important;
+    font-style: italic;
+}
+
+.pointer-order-link {
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.pointer-order-link:hover {
+    background-color: #fff3cd !important;
+}
+
+input.cell-input:disabled {
+    background-color: transparent !important;
+    border: none !important;
+}
+
+/* Ajuste de anchos para dar espacio a la nueva columna */
+.col-tipo { width: 110px !important; }
+.col-detalle { width: 140px !important; }
+.col-pax { width: 45px !important; }
+.col-serv { width: 45px !important; }
+
+/* Nueva Columna Otros */
+.col-otros { 
+    width: 105px !important; 
+    background-color: #fff3e0 !important; 
+    border-bottom: 1px solid #444 !important; 
+}
+.bg-otros-cell { background-color: #fffaf0 !important; }
+
+.pct-badge {
+    font-size: 9px;
+    background: #e65100;
+    color: white;
+    padding: 1px 3px;
+    border-radius: 3px;
+    margin-left: 2px;
+    font-weight: bold;
+}
+
+/* Botón blanco para opciones no seleccionadas */
+.btn-white {
+    background-color: #ffffff;
+    color: #444;
+    border-color: #ddd;
+}
+
+.btn-white:hover {
+    background-color: #f8f9fa;
+    border-color: #0d6efd;
+}
+
+/* Resalte especial para la opción aprobada cuando no está activa */
+.border-success:not(.btn-primary) {
+    border-width: 1.5px !important;
+    background-color: #f0fff4 !important; /* Verde muy clarito */
+}
+
+/* Animación de transición suave */
+.transition-all {
+    transition: all 0.2s ease-in-out;
+}
+
+/* Botón X para las pestañas de Grupo */
+.btn-delete-tab {
+    background-color: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+.btn-delete-tab:hover { background-color: #a71d2a; }
+
+/* Botón X para las opciones dentro del grupo */
+.btn-delete-option {
+    background-color: #dc3545;
+    color: white;
+    border: none;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    cursor: pointer;
+    margin-left: 5px;
+}
+.btn-delete-option:hover { background-color: #a71d2a; }
+
+/* Ajuste para que los botones de versiones se vean compactos */
+.btn-white {
+    background-color: #ffffff;
+    color: #444;
+}
+
+/* Estilo para la pestaña de grupo aprobada (Nivel 1) */
+.nav-link.tab-aprobado-link {
+    background-color: #198754 !important; /* Verde Bootstrap Success */
+    color: white !important;
+    border-color: #198754 !important;
+    border-radius: 4px 4px 0 0;
+}
+
+.nav-link.tab-aprobado-link:hover {
+    background-color: #157347 !important;
+}
+
+.nav-link.tab-aprobado-link.active {
+    background-color: #0f5132 !important; /* Verde más oscuro si está seleccionado */
+    border-bottom: 2px solid white !important;
+}
+
+/* Para asegurar que los textos dentro de la pestaña aprobada sean blancos */
+.tab-aprobado-link span, 
+.tab-aprobado-link i {
+    color: white !important;
+}

@@ -1,0 +1,92 @@
+<div class="content-container py-3">
+    <!-- Header -->
+    <div class="d-flex align-items-center border-bottom pb-2 mb-4">
+        <button class="btn btn-xs btn-outline-secondary me-3 shadow-sm" (click)="volver()">
+            <i class="fa-solid fa-arrow-left"></i>
+        </button>
+        <div>
+            <h2 class="main-title mb-0 text-uppercase">Historial de Órdenes de Pago</h2>
+            <small class="text-muted">Evento ID: {{ idEvento }}</small>
+        </div>
+    </div>
+
+    <!-- Spinner de carga -->
+    <div *ngIf="cargando" class="text-center py-5">
+        <div class="spinner-border text-primary" role="status"></div>
+        <p class="mt-2 text-muted">Buscando órdenes...</p>
+    </div>
+
+    <!-- Tabla de Órdenes -->
+    <div class="card shadow-sm border-0 rounded-4 overflow-hidden" *ngIf="!cargando">
+        <table class="table table-hover mb-0">
+            <thead class="bg-dark text-white">
+                <tr>
+                    <th class="ps-4 py-3">N° ORDEN</th>
+                    <th class="py-3">FECHA EMISIÓN</th>
+                    <th class="py-3">N° FACTURA</th>
+                    <th class="py-3 text-end">MONTO TOTAL</th>
+                    <th class="py-3 text-center">ESTADO</th>
+                    <th class="py-3 text-center pe-4">ACCIONES</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr *ngFor="let orden of ordenes" class="align-middle">
+                    <td class="ps-4 fw-bold text-primary">{{ parsearMeta(orden, 'ORDEN') }}</td>
+                    <td>{{ parsearMeta(orden, 'FECHA') }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ parsearMeta(orden, 'FACTURA') }}</span></td>
+                    <td class="text-end fw-bold text-success fs-6">{{ calcularTotal(orden) | number:'1.2-2' }} USD</td>
+                    <td class="text-center">
+                        <span class="badge bg-success-subtle text-success border border-success px-3 rounded-pill">PROCESADA</span>
+                    </td>
+                    <td class="text-center pe-4">
+                        <div class="btn-group shadow-sm rounded-3 overflow-hidden">
+                            <button class="btn btn-sm btn-dark px-3" (click)="abrirOrden(orden)" title="Ver Detalle">
+                                <i class="fa-solid fa-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" (click)="exportarExcel(orden)" title="Exportar Excel">
+                                <i class="fa-solid fa-file-excel"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-primary" (click)="enviarEmail(orden)" title="Enviar Email">
+                                <i class="fa-solid fa-envelope"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                <tr *ngIf="ordenes.length === 0">
+                    <td colspan="6" class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-folder-open fa-3x mb-3 opacity-25"></i>
+                        <p class="h5">No se encontraron órdenes para este evento.</p>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- MODAL DE DETALLE DE ORDEN -->
+<div class="modal-backdrop-blur" *ngIf="isModalOpen" (click)="cerrarModal()">
+    <div class="modal-card modal-xl shadow-lg animate__animated animate__fadeInUp animate__faster" (click)="$event.stopPropagation()">
+        <div class="modal-header-custom d-flex justify-content-between align-items-center bg-dark text-white p-3">
+            <h5 class="mb-0 fw-bold"><i class="fa-solid fa-file-invoice-dollar me-2"></i> DETALLE DE ORDEN DE PAGO</h5>
+            <button class="btn-close btn-close-white" (click)="cerrarModal()"></button>
+        </div>
+        
+        <div class="modal-body p-0 bg-white" style="max-height: 75vh; overflow-y: auto;">
+            <!-- Reutilizamos el visor de presupuesto -->
+            <app-evento-presupuesto 
+                [dataInicial]="ordenSeleccionada.detallePresupuesto || ordenSeleccionada.DETALLEPRESUPUESTO"
+                [cabecera]="ordenSeleccionada">
+            </app-evento-presupuesto>
+        </div>
+
+        <div class="modal-footer bg-light p-3 d-flex justify-content-end gap-2 border-top">
+            <button class="btn btn-outline-success fw-bold px-4" (click)="exportarExcel(ordenSeleccionada)">
+                <i class="fa-solid fa-file-excel me-2"></i> EXCEL
+            </button>
+            <button class="btn btn-primary fw-bold px-4" (click)="enviarEmail(ordenSeleccionada)">
+                <i class="fa-solid fa-envelope me-2"></i> EMAIL
+            </button>
+            <button class="btn btn-secondary px-4" (click)="cerrarModal()">CERRAR</button>
+        </div>
+    </div>
+</div>

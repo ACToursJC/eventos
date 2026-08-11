@@ -1,0 +1,85 @@
+.header-container {
+  height: 65px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 30px;
+  background-color: #FFFFFF; /* Se integra con el fondo del layout */
+  border-bottom: 1px solid #ffffff; /* Borde fino blanco solicitado */
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 
+                0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+/* Estilos de botones de icono */
+.icon-btn, .logout-btn {
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  color: #555;
+  cursor: pointer;
+  position: relative;
+  transition: color 0.2s;
+  display: flex;
+  align-items: center;
+}
+
+.icon-btn:hover {
+  color: #0f3d2e;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  background-color: #ff4d4d;
+  border-radius: 50%;
+  border: 1px solid white;
+}
+
+/* Parte Derecha */
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Avatar Circular Verde con letra A blanca */
+.avatar-circle {
+  width: 38px;
+  height: 38px;
+  background-color: #28a745; /* Color verde */
+  color: white; /* Letra blanca */
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 1.1rem;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.user-name {
+  font-weight: 600;
+  color: #333;
+  font-size: 0.9rem;
+}
+
+.logout-btn {
+  color: #888;
+}
+
+.logout-btn:hover {
+  color: #dc3545; /* Color rojo al pasar el mouse por logout */
+}

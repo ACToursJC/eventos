@@ -1,0 +1,270 @@
+<div class="content-container py-4">
+  <!-- Header Principal -->
+  <div class="d-flex align-items-center border-bottom pb-3 mb-4">
+    <button class="btn btn-sm btn-outline-secondary me-3 shadow-sm" (click)="volver()" title="Volver al Listado">
+        <i class="fa-solid fa-arrow-left"></i>
+    </button>
+    <h2 class="main-title mb-0 text-uppercase" *ngIf="evento">{{ evento.de_nombre_evento }}</h2>
+    
+    <button *ngIf="!existeConsolidadoFinalizado() && !existeAprobadoGlobal()" class="btn btn-new-event shadow-sm ms-auto" (click)="abrirModalNuevoPresupuesto()">
+        <i class="fas fa-plus me-2"></i>Agregar Nueva Opción
+    </button>
+  </div>
+
+  <div *ngIf="evento" class="event-sheet-container mb-5 w-85 mx-auto">
+    <!-- FICHA TÉCNICA MAESTRA -->
+    <div class="budget-card shadow-sm mb-4 border-dark">
+      <div class="card-header-excel" style="background: #2c3e50 !important">PRESUPUESTO N° {{ evento.id_evento }}</div>
+      <div class="sheet-info-grid">
+        <div class="info-row">
+          <div class="info-cell label w-15">Cliente:</div>
+          <div class="info-cell value w-35">{{ evento.co_cliente }}</div>
+          <div class="info-cell label w-15">Proveedor:</div>
+          <div class="info-cell value w-35 text-uppercase">{{ evento.de_proveedor }}</div>
+        </div>
+      </div>
+      <div class="card-footer-actions bg-light p-2 text-end" *ngIf="!existeConsolidadoFinalizado()">
+        <button class="btn btn-link btn-sm text-dark" (click)="abrirModalEditarEvento()"><i class="fa-solid fa-pen-to-square me-1"></i>Editar Ficha</button>
+      </div>
+    </div>
+
+    <!-- SISTEMA DE PESTAÑAS (OPCIONES) -->
+    <ul class="nav nav-tabs custom-tabs mb-0" role="tablist">
+      <li class="nav-item" *ngFor="let grupo of gruposPresupuestos; let i = index">
+        <button class="nav-link" [class.active]="activeTabIndex === i" (click)="activeTabIndex = i" 
+                [class.tab-approved]="esteGrupoTieneAprobado(grupo)"
+                [class.tab-consolidado]="grupo.maestro.de_nombre_opcion === 'CONSOLIDADO'">
+          <div class="d-flex flex-column align-items-center">
+            <div class="d-flex align-items-center fw-bold">
+                <ng-container *ngIf="grupo.maestro.de_nombre_opcion === 'CONSOLIDADO'; else normalTab">
+                    <i class="fa-solid fa-layer-group me-2"></i> CONSOLIDADO
+                </ng-container>
+                <ng-template #normalTab>
+                  <span class="text-uppercase">{{ grupo.maestro.de_nombre_opcion || 'OPCIÓN ' + (i + 1) }}</span>
+                </ng-template>
+                <i *ngIf="esteGrupoTieneAprobado(grupo)" class="fa-solid fa-check-circle ms-2"></i>
+            </div>
+            <!-- Barra de Progreso / Porcentaje -->
+            <ng-container *ngIf="grupo.maestro.de_nombre_opcion !== 'CONSOLIDADO'">
+                <div class="progress-container-tab mt-1">
+                    <div class="progress-bar-tab" [style.width.%]="getPorcentajeAprobado(grupo)"></div>
+                </div>
+                <small class="percent-text">{{ getPorcentajeAprobado(grupo) }}%</small>
+            </ng-container>
+          </div>
+        </button>
+      </li>
+    </ul>
+
+    <!-- CONTENIDO DE PESTAÑAS -->
+    <div class="tab-content budget-tab-content p-4 bg-white border border-top-0 rounded-bottom-4 shadow-sm">
+      <div *ngFor="let grupoPresu of gruposPresupuestos; let i = index" [class.show]="activeTabIndex === i" [class.active]="activeTabIndex === i" class="tab-pane fade">
+        
+        <!-- Iterar Versiones de la Opción -->
+        <div *ngFor="let p of grupoPresu.versiones" class="budget-version-box mb-5 animate__animated animate__fadeInUp position-relative">
+            
+            <div class="approved-badge shadow" *ngIf="p.co_estado === 'A'">
+                <i class="fa-solid fa-lock me-2"></i>{{ p.de_nombre_opcion === 'CONSOLIDADO' ? 'CONSOLIDADO FINALIZADO' : 'VERSIÓN APROBADA' }}
+            </div>
+
+            <div class="budget-card shadow-sm" [class.border-approved]="p.co_estado === 'A'">
+                <!-- Cabecera de la Versión -->
+                <div class="card-header-excel d-flex justify-content-between px-3" 
+                     [style.background]="p.co_estado === 'A' ? '#166534' : (p.de_nombre_opcion === 'CONSOLIDADO' ? '#4361ee' : '#001d3d')">
+                    <span><span class="text-uppercase">{{ p.de_nombre_opcion }}</span> - V{{ p.nu_version }}</span>
+                    <span class="badge bg-light text-dark">
+                        {{ p.co_estado === 'A' ? 'FINALIZADO' : 'PENDIENTE' }}
+                    </span>
+                </div>
+
+                <div class="presupuesto-detalle-wrapper p-3 bg-white">
+                    
+                    <!-- REPLICACIÓN DEL FORMATO EXCEL POR BLOQUES -->
+                    <div *ngFor="let bloque of obtenerBloquesDePresupuesto(p.detallePresupuesto)" class="mb-5">
+                        
+                        <!-- Banner de Categoría/Subgrupo -->
+                        <div class="group-banner d-flex justify-content-between align-items-center px-3 py-1 bg-dark text-white rounded-top-4">
+                            <span class="small fw-bold">
+                                <i class="fas fa-folder-open text-warning me-2"></i>
+                                {{ bloque.de_grupo }} <i class="fas fa-chevron-right mx-2 opacity-50"></i> {{ bloque.de_subgrupo }}
+                            </span>
+                        </div>
+
+                        <!-- Tabla Excel Oficial -->
+                        <div class="table-outer-wrapper border border-dark border-top-0 shadow-sm overflow-hidden">
+                            <table class="table-excel">
+                                <thead>
+                                    <tr class="header-sub text-center">
+                                        <th rowspan="2" style="width: 140px;">Tipo</th>
+                                        <th rowspan="2" style="width: 40px;">Pax</th>
+                                        <th rowspan="2" style="width: 40px;">Serv.</th>
+                                        <th rowspan="2" style="width: 180px;">Detalle</th>
+                                        <th rowspan="2" style="width: 160px;">Rango de Fechas</th>
+                                        <th colspan="6" class="bg-green-light">VALORES NETOS</th>
+                                        <th colspan="3" class="bg-blue-medium">FEE</th>
+                                        <th rowspan="2" class="bg-blue-dark-total" style="width: 90px;">TOTAL</th>
+                                    </tr>
+                                    <tr class="header-sub text-center">
+                                        <th class="bg-green-strong-label">U.Afec</th><th class="bg-green-strong-label">T.Afec</th>
+                                        <th class="bg-green-strong-label">U.Inaf</th><th class="bg-green-strong-label">T.Inaf</th>
+                                        <th class="bg-green-strong-label">IGV</th><th class="bg-green-strong-label">Tarifa</th>
+                                        <th class="bg-blue-medium-label">Base</th><th class="bg-blue-medium-label">IGV</th><th class="bg-blue-medium-label">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr *ngFor="let it of bloque.items">
+                                        <td class="fw-bold">{{ it.de_serv }}</td>
+                                        <td class="text-center">{{ it.nu_personas }}</td>
+                                        <td class="text-center">{{ it.nu_servicios }}</td>
+                                        <td class="small">{{ it.de_proveedor }}</td>
+                                        <td class="small text-center">{{ it.fe_rango }}</td>
+                                        
+                                        <td class="bg-green-cell text-end">{{ it.mo_unitario_afec | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end fw-bold">{{ it.mo_total_afec | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end">{{ it.mo_unitario_inafec | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end fw-bold">{{ it.mo_total_inafec | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end small">{{ it.mo_igv | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end fw-bold">{{ it.mo_tarifa_total | number:'1.2-2' }}</td>
+                                        
+                                        <td class="bg-blue-cell text-end">{{ it.mo_fee | number:'1.2-2' }}</td>
+                                        <td class="bg-blue-cell text-end small">{{ it.mo_igv_fee | number:'1.2-2' }}</td>
+                                        <td class="bg-blue-cell text-end fw-bold">{{ it.mo_tot_fee | number:'1.2-2' }}</td>
+                                        
+                                        <td class="bg-total-cell text-end fw-bold">{{ it.mo_total | number:'1.2-2' }}</td>
+                                    </tr>
+                                </tbody>
+                                <!-- Subtotales del Bloque -->
+                                <tfoot class="bg-light fw-bold">
+                                    <tr>
+                                        <td colspan="5" class="text-end small text-primary">SUBTOTAL {{ bloque.de_subgrupo }}:</td>
+                                        <td class="bg-green-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_unitario_afec') | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_total_afec') | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_unitario_inafec') | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_total_inafec') | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_igv') | number:'1.2-2' }}</td>
+                                        <td class="bg-green-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_tarifa_total') | number:'1.2-2' }}</td>
+                                        <td class="bg-blue-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_fee') | number:'1.2-2' }}</td>
+                                        <td class="bg-blue-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_igv_fee') | number:'1.2-2' }}</td>
+                                        <td class="bg-blue-cell text-end small">{{ sumarColumnaBloque(bloque.items, 'mo_tot_fee') | number:'1.2-2' }}</td>
+                                        <td class="bg-total-cell text-end">{{ sumarColumnaBloque(bloque.items, 'mo_total') | number:'1.2-2' }}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- RESUMEN FINAL DE LA OPCIÓN -->
+                    <div class="d-flex justify-content-center mt-5">
+                        <table class="table-resumen-final" style="width: 50% !important;">
+                            <tr><td class="resumen-label-sub">TOTAL INAFECTA</td><td class="resumen-value">{{ getResumenInafecta(p) | number:'1.2-2' }}</td></tr>
+                            <tr><td class="resumen-label-sub">TOTAL AFECTA + FEE</td><td class="resumen-value">{{ getResumenAfecta(p) | number:'1.2-2' }}</td></tr>
+                            <tr><td class="resumen-label-sub">IGV TOTAL (18%)</td><td class="resumen-value">{{ getResumenIGV(p) | number:'1.2-2' }}</td></tr>
+                            <tr>
+                                <td class="resumen-label-sub fw-bold" style="background:#001d3d !important; color: white;">TOTAL USD OPCIÓN</td>
+                                <td class="resumen-value fw-bold" style="background:#99d98c!important; font-size: 1.2rem;">{{ getResumenTotal(p) | number:'1.2-2' }}</td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <!-- Botones de Acción de la Opción -->
+                    <div class="d-flex justify-content-end p-3 gap-3">
+                        <button class="btn btn-outline-dark btn-sm rounded-pill px-4" (click)="abrirModalEmail(p)">
+                            <i class="fa-solid fa-envelope me-2"></i>Email
+                        </button>
+                        <button class="btn btn-success btn-sm rounded-pill px-4" (click)="generarExcel(p)">
+                            <i class="fa-solid fa-file-excel me-2"></i>Excel
+                        </button>
+                        <button *ngIf="p.de_nombre_opcion !== 'CONSOLIDADO' && !existeConsolidadoFinalizado()" 
+                                class="btn btn-primary btn-sm rounded-pill px-4 fw-bold" 
+                                (click)="duplicarOpcionCompleta(p)">
+                            <i class="fa-solid fa-copy me-2"></i>DUPLICAR ESTA OPCIÓN
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card-footer-actions bg-light border-top py-2 px-3 d-flex align-items-center justify-content-between" 
+                    *ngIf="p.co_estado !== 'A' && !existeConsolidadoFinalizado() && (p.de_nombre_opcion === 'CONSOLIDADO' || !existeAprobadoGlobal() || esteGrupoTieneAprobado(grupoPresu))">
+                    
+                    <!-- Bloque Izquierdo: Aprobar y Modificar -->
+                    <div class="d-flex align-items-center gap-2">
+                        <!-- Botón Aprobar -->
+                        <button class="btn btn-success btn-sm rounded-pill px-4 fw-bold shadow-sm" (click)="aprobarPresupuesto(p)">
+                            <i class="fa-solid fa-circle-check me-2"></i>
+                            {{ p.de_nombre_opcion === 'CONSOLIDADO' ? 'FINALIZAR PROCESO' : 'APROBAR ESTA OPCIÓN' }}
+                        </button>
+
+                        <!-- Botón Modificar (Solo si no es consolidado) -->
+                        <button *ngIf="p.de_nombre_opcion !== 'CONSOLIDADO'" 
+                                class="btn btn-dark btn-sm rounded-pill px-4 fw-bold shadow-sm" 
+                                (click)="modificarItems(p)">
+                            <i class="fas fa-pen-to-square me-1"></i> MODIFICAR ITEMS
+                        </button>
+                        
+                        <!-- Botón Re-ajustar (Solo para consolidado) -->
+                        <button *ngIf="p.de_nombre_opcion === 'CONSOLIDADO'" 
+                                class="btn btn-primary btn-sm rounded-pill px-4 fw-bold shadow-sm" 
+                                (click)="emitirConsolidado(p.id_presupuesto)">
+                            <i class="fas fa-calculator me-1"></i> RE-AJUSTAR CONSOLIDADO
+                        </button>
+                    </div>
+
+                    <!-- Bloque Derecho: Eliminar -->
+                    <button class="btn-icon text-danger fs-5" (click)="eliminarPresupuesto(p)" title="Eliminar Presupuesto">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- BARRA FIJA CONSOLIDADO -->
+<div class="fixed-bottom-bar bg-white border-top shadow-lg p-3" *ngIf="gruposPresupuestos.length > 0 && !existeConsolidadoFinalizado()">
+    <div class="container d-flex justify-content-center align-items-center gap-4">
+        <button class="btn btn-primary btn-lg rounded-pill px-5 shadow btn-consolidado" (click)="emitirConsolidado()">
+            <i class="fa-solid fa-layer-group me-2"></i> 
+            {{ existeConsolidadoPendiente() ? 'MODIFICAR CONSOLIDADO' : 'EMITIR CONSOLIDADO FINAL' }}
+        </button>
+    </div>
+</div>
+
+<!-- MODALES (Maestros, Forms, Email) -->
+<div class="modal-backdrop-blur" *ngIf="isModalEventoOpen">
+  <div class="modal-card shadow-lg animate__animated animate__fadeInUp">
+    <app-evento-form [data]="dataParaEditarEvento" (onSave)="procesarEdicionEvento($event)" (onCancel)="cerrarModales()"></app-evento-form>
+  </div>
+</div>
+
+<div class="modal-backdrop-blur" *ngIf="isModalPresupuestoOpen">
+  <div class="modal-card-xl shadow-lg animate__animated animate__fadeInUp">
+    <div class="modal-header-green shadow-sm">
+        <h5 class="m-0 fw-bold"><i class="fa-solid fa-calculator me-2"></i>Edición de Ítems</h5>
+        <button class="btn-close btn-close-white" (click)="cerrarModales()"></button>
+    </div>
+    <div class="modal-body-p0">
+        <app-evento-presupuesto 
+          [dataInicial]="dataParaDuplicar"
+          (onSave)="guardarDetallePresupuesto($event)" 
+          (onClose)="cerrarModales()">
+        </app-evento-presupuesto>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop-blur" *ngIf="isModalEmailOpen">
+  <div class="modal-card shadow-lg animate__animated animate__zoomIn animate__faster" style="max-width: 450px;">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center bg-light rounded-top-4">
+      <h6 class="m-0 fw-bold text-dark"><i class="fa-solid fa-paper-plane me-2 text-primary"></i>Enviar Opción</h6>
+      <button class="btn-close" (click)="isModalEmailOpen = false"></button>
+    </div>
+    <div class="p-4">
+      <div class="input-group-custom mb-3">
+        <label>Correo Electrónico</label>
+        <input type="email" [(ngModel)]="emailDestinatario" class="custom-input text-center" placeholder="ejemplo@cliente.com">
+      </div>
+      <button class="btn btn-primary w-100 fw-bold py-2" (click)="procesarEnvioEmail()">ENVIAR AHORA</button>
+    </div>
+  </div>
+</div>

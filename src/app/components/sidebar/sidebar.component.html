@@ -1,0 +1,23 @@
+<div class="sidebar shadow" [class.collapsed]="isCollapsed">
+  
+  <!-- Círculo de Toggle -->
+  <div class="toggle-btn" (click)="toggleSidebar()">
+    <i class="fa-solid" [ngClass]="isCollapsed ? 'fa-chevron-right' : 'fa-chevron-left'"></i>
+  </div>
+
+  <!-- Logo arriba -->
+  <div class="logo-container">
+    <img src="https://actours.com.pe/clientes/assets/images/logos/logo-blanco.png" 
+         alt="Logo" 
+         [class.logo-small]="isCollapsed">
+  </div>
+
+  <!-- Nav centrado con botones al 80% -->
+  <nav class="menu-nav">
+    <a routerLink="/eventos" routerLinkActive="active" class="nav-link-custom">
+      <i class="fa-solid fa-calendar-check"></i>
+      <span *ngIf="!isCollapsed">Eventos</span>
+    </a>
+  </nav>
+
+</div>

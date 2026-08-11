@@ -1,0 +1,109 @@
+/* Sidebar Principal */
+.sidebar {
+  width: 260px;
+  height: 99vh;
+  background-color: #0f3d2e;
+  margin: 0.5vh 0;
+  border-radius: 0 10px 10px 0;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center; /* Centra todo el contenido internamente */
+  z-index: 1000;
+}
+
+.sidebar.collapsed {
+  width: 85px;
+}
+
+/* Toggle Button (Círculo) */
+.toggle-btn {
+  position: absolute;
+  right: -15px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  background-color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 3px 0 10px rgba(0,0,0,0.2);
+  z-index: 1001;
+  color: #0f3d2e;
+}
+
+/* Logo: Posicionado arriba con padding controlado */
+.logo-container {
+  width: 100%;
+  padding: 30px 15px; /* Reducido para que no baje tanto */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.logo-container img {
+  max-width: 90%;
+  height: auto;
+  transition: all 0.3s;
+}
+
+.logo-container img.logo-small {
+  max-width: 45px;
+}
+
+/* Menú de Navegación */
+.menu-nav {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center; /* ESTO CENTRA EL BOTÓN AL 80% */
+  gap: 10px;
+}
+
+.nav-link-custom {
+  display: flex;
+  align-items: center;
+  width: 80% !important; /* FORZAMOS EL 80% DE ANCHO */
+  padding: 12px 15px;
+  background-color: white;
+  color: #0f3d2e !important;
+  text-decoration: none;
+  border-radius: 12px; /* Ligeramente redondeado */
+  font-weight: 600;
+  transition: all 0.2s ease;
+  justify-content: flex-start; /* Texto alineado a la izquierda */
+  box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+/* Iconos */
+.nav-link-custom i {
+  font-size: 1.2rem;
+  width: 30px;
+  margin-right: 10px;
+  text-align: center;
+  color: #0f3d2e !important; /* Forzar el color para que sea visible */
+  display: flex;
+  justify-content: center;
+}
+
+/* Estado Colapsado del Botón */
+.sidebar.collapsed .nav-link-custom {
+  width: 50px !important; /* Se vuelve pequeño y cuadrado */
+  height: 50px;
+  justify-content: center;
+  padding: 0;
+}
+
+.sidebar.collapsed .nav-link-custom i {
+  margin-right: 0;
+}
+
+/* Hover */
+.nav-link-custom:hover {
+  background-color: #f1f1f1;
+  transform: translateY(-2px);
+}

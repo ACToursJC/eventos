@@ -1,0 +1,305 @@
+<!-- <div class="table-container-scroll mt-2" style="min-height: 500px; overflow: visible;">
+  <table class="table-excel">
+    <thead>
+      <tr class="header-main">
+        <th colspan="17">
+          <div class="d-flex justify-content-between align-items-center px-2">
+            <span>PRESUPUESTO DE SERVICIOS</span>
+            <button type="button" class="btn-duplicar-header" (click)="duplicarItemsInternos()">
+              <i class="fa-solid fa-copy me-1"></i> DUPLICAR SELECCIONADOS
+            </button>
+          </div>
+        </th>
+      </tr>
+      <tr class="header-groups text-center">
+        <th rowspan="2" class="bg-blue-light" style="width: 30px;"></th>
+        <th rowspan="2" class="bg-blue-light" style="width: 120px;">Tipo</th>
+        <th rowspan="2" class="bg-blue-light" style="width: 60px;">Pax</th>
+        <th rowspan="2" class="bg-blue-light" style="width: 60px;">Serv.</th>
+        <th rowspan="2" class="bg-blue-light" style="width: 180px;">Detalle</th>
+        <th rowspan="2" class="bg-blue-light" style="width: 180px;">Rango de Fechas</th>
+        <th colspan="6" class="bg-green-light">VALORES NETOS / IMPUESTOS</th>
+        <th colspan="3" class="bg-blue-medium">VALOR DEL SERVICIO</th>
+        <th rowspan="2" class="bg-blue-dark-total" style="width: 100px;">TOTAL</th>
+        <th rowspan="2" class="bg-white border-0"></th>
+      </tr>
+      <tr class="header-sub text-center">
+        <th class="bg-green-strong-label">V. Unit. Afec.</th>
+        <th class="bg-green-strong-label">V. Tot. Afec.</th>
+        <th class="bg-green-strong-label">V. Unit. Inafec.</th>
+        <th class="bg-green-strong-label">V. Tot. Inafec.</th>
+        <th class="bg-green-strong-label">IGV 18%</th>
+        <th class="bg-green-strong-label">Tarifa Total</th>
+        <th class="bg-blue-medium-label">FEE</th>
+        <th class="bg-blue-medium-label">IGV</th>
+        <th class="bg-blue-medium-label">Total Fee</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let item of items; let i = index">
+        <td class="text-center"><input type="checkbox" [(ngModel)]="item.selected"></td>
+        
+        <td style="position: relative;">
+          <input type="text" [(ngModel)]="item.de_serv" (input)="buscarTipo(item)" class="cell-input">
+          <div class="types-dropdown shadow" *ngIf="item.showTipos">
+            <div *ngFor="let t of item.filteredTipos" (click)="seleccionarTipo(t, item)" class="type-option">
+              {{t.de_serv}}
+            </div>
+          </div>
+        </td>
+
+        <td><input type="number" [(ngModel)]="item.nu_pax" (input)="calcular(item)" class="cell-input text-center"></td>
+        <td><input type="number" [(ngModel)]="item.nu_servicios" (input)="calcular(item)" class="cell-input text-center"></td>
+        <td><input type="text" [(ngModel)]="item.de_detalle" class="cell-input"></td>
+        
+        <td style="position: relative;">
+          <div class="date-cell-display" (click)="$event.stopPropagation(); abrirCalendario(item)">
+            {{ item.fe_rango || 'Seleccionar...' }}
+          </div>
+
+          <div class="custom-calendar-popover shadow-lg" *ngIf="item.showCalendar" (click)="$event.stopPropagation()">
+            <div class="cal-header-nav">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <button type="button" class="btn-cal-nav" (click)="cambiarAnio(-1)">«</button>
+                <button type="button" class="btn-cal-nav" (click)="cambiarMes(-1)">‹</button>
+                <span class="cal-title">{{ meses[viewDate.getMonth()] }} {{ viewDate.getFullYear() }}</span>
+                <button type="button" class="btn-cal-nav" (click)="cambiarMes(1)">›</button>
+                <button type="button" class="btn-cal-nav" (click)="cambiarAnio(1)">»</button>
+              </div>
+            </div>
+            <div class="cal-grid">
+              <div class="cal-day-name" *ngFor="let d of diasSemana">{{d}}</div>
+              <div class="cal-day" 
+                  *ngFor="let day of diasCalendario"
+                  [class.empty]="!day" 
+                  [class.selected]="isDateSelected(day, item)"
+                  [class.in-range]="isInRange(day, item)"
+                  (mouseenter)="onHoverDate(day, item)"
+                  (mouseleave)="onHoverDate(null, item)"
+                  (click)="day && seleccionarFecha(day, item)">
+                {{ day ? day.getDate() : '' }}
+              </div>
+            </div>
+          </div>
+        </td>
+
+        <td class="bg-green-cell">
+          <input type="number" [(ngModel)]="item.mo_unitario_afec" (input)="calcular(item)" class="cell-input text-end">
+        </td>
+        <td class="bg-green-cell text-end fw-bold">{{ item.mo_total_afec | number:'1.2-2' }}</td>
+        <td class="bg-green-cell">
+          <input type="number" [(ngModel)]="item.mo_unitario_inafec" (input)="calcular(item)" class="cell-input text-end">
+        </td>
+        <td class="bg-green-cell text-end fw-bold">{{ item.mo_total_inafec | number:'1.2-2' }}</td>
+        <td class="bg-green-cell text-end">{{ item.mo_igv | number:'1.2-2' }}</td>
+        <td class="bg-green-cell text-end fw-bold">{{ item.mo_tarifa_total | number:'1.2-2' }}</td>
+
+        <td class="bg-blue-cell" style="position: relative;">
+          <input type="number" [(ngModel)]="item.mo_fee" (input)="item.selectedFeeObject = null; calcular(item)" (click)="abrirSelectorFee(item)" class="cell-input text-end">
+          <div class="fees-dropdown shadow" *ngIf="item.showFees">
+            <div *ngFor="let f of item.filteredFees" (click)="seleccionarFee(f, item)" class="fee-option d-flex justify-content-between">
+              <span class="fee-desc text-start">{{ f.desc }}</span>
+              <span class="fee-val fw-bold text-primary">{{ f.esPorcentaje ? '8%' : (f.valor | number:'1.2-2') }}</span>
+            </div>
+          </div>
+        </td>
+        <td class="bg-blue-cell text-end fw-bold">{{ item.mo_igv_fee | number:'1.2-2' }}</td>
+        <td class="bg-blue-cell text-end fw-bold">{{ item.mo_tot_fee | number:'1.2-2' }}</td>
+
+        <td class="bg-total-cell text-end fw-bold">{{ item.mo_total | number:'1.2-2' }}</td>
+
+        <td class="border-0 bg-white text-center">
+          <button class="btn-remove" (click)="eliminarFila(i)"><i class="fa-solid fa-trash-can"></i></button>
+        </td>
+      </tr>
+
+      <tr class="row-totals">
+        <td colspan="6" class="bg-blue-light text-end pe-3 fw-bold">TOTAL GENERAL</td>
+        <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_unitario_afec') | number:'1.2-2' }}</td>
+        <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_total_afec') | number:'1.2-2' }}</td>
+        <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_unitario_inafec') | number:'1.2-2' }}</td>
+        <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_total_inafec') | number:'1.2-2' }}</td>
+        <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_igv') | number:'1.2-2' }}</td>
+        <td class="bg-green-light text-end fw-bold">{{ sumarColumna('mo_tarifa_total') | number:'1.2-2' }}</td>
+        <td class="bg-blue-medium text-end fw-bold">{{ sumarColumna('mo_fee') | number:'1.2-2' }}</td>
+        <td class="bg-blue-medium text-end fw-bold">{{ sumarColumna('mo_igv_fee') | number:'1.2-2' }}</td>
+        <td class="bg-blue-medium text-end fw-bold">{{ sumarColumna('mo_tot_fee') | number:'1.2-2' }}</td>
+        <td class="bg-blue-dark-total text-end fw-bold h6 mb-0">{{ sumarColumna('mo_total') | number:'1.2-2' }}</td>
+        <td class="bg-white border-0"></td>
+      </tr>
+    </tbody>
+  </table>
+  
+  <div class="mt-2 pb-5">
+    <button class="btn-add-row" (click)="agregarFila()">
+      <i class="fa-solid fa-circle-plus"></i> Agregar Fila
+    </button>
+  </div>
+</div>
+
+<div class="modal-footer-compact border-top bg-light">
+    <button class="btn btn-sm btn-outline-secondary px-4" (click)="cerrar()">Cancelar</button>
+    <button class="btn btn-sm btn-success px-5 fw-bold" (click)="grabar()">
+        <i class="fa-solid fa-floppy-disk me-2"></i> GRABAR PRESUPUESTO
+    </button>
+</div>
+
+-->
+
+<!-- En evento-presupuesto.component.html -->
+<div class="orden-pago-container">
+    <div class="p-4 bg-white">
+        <!-- HEADER ACCIÓN (no-print) -->
+        <div class="alert alert-warning border-0 shadow-sm d-flex justify-content-between align-items-center mb-4 rounded-4 no-print">
+            <div>
+                <h5 class="fw-bold mb-1 text-dark">
+                    <i class="fa-solid fa-receipt me-2"></i>
+                    {{ cabecera?.nu_version === 99 ? 'DOCUMENTO DE PAGO GENERADO' : 'EDITOR DE PRESUPUESTO' }}
+                </h5>
+                <p class="small mb-0 text-muted">Gestión de servicios detallada por categorías.</p>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-secondary btn-sm px-4 rounded-pill" (click)="cerrar()">VOLVER</button>
+                <button class="btn btn-dark btn-sm rounded-pill px-4 fw-bold" (click)="imprimirOrden()">
+                    <i class="fa-solid fa-print me-2"></i> IMPRIMIR
+                </button>
+            </div>
+        </div>
+
+        <!-- VISTA DE ORDEN DE PAGO (AGRUPADA) -->
+        <div *ngIf="cabecera?.nu_version === 99">
+            <div class="orden-metadata-box mb-4">
+                <div class="row g-0 border bg-light">
+                    <div class="col-md-3 meta-cell label">N° DE ORDEN:</div>
+                    <div class="col-md-3 meta-cell value fw-bold">{{ obtenerDatoMeta('ORDEN') }}</div>
+                    <div class="col-md-3 meta-cell label">FECHA:</div>
+                    <div class="col-md-3 meta-cell value">{{ obtenerDatoMeta('FECHA') }}</div>
+                </div>
+                <div class="row g-0 border border-top-0">
+                    <div class="col-md-3 meta-cell label">N° FACTURA:</div>
+                    <div class="col-md-3 meta-cell value fw-bold text-primary">{{ obtenerDatoMeta('FACTURA') }}</div>
+                    <div class="col-md-3 meta-cell label">ESTADO:</div>
+                    <div class="col-md-3 meta-cell value"><span class="badge bg-success">PROCESADO</span></div>
+                </div>
+                <div class="row g-0 border border-top-0">
+                    <div class="col-md-3 meta-cell label">OBS:</div>
+                    <div class="col-md-9 meta-cell value small italic">{{ obtenerDatoMeta('OBS') }}</div>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table-excel w-100">
+                    <thead>
+                        <tr class="header-dark">
+                            <th class="text-start ps-3">TIPO / SERVICIO</th>
+                            <th>PAX</th>
+                            <th>SERV</th>
+                            <th class="text-start">DETALLE / PROVEEDOR</th>
+                            <th class="text-end pe-3">TOTAL USD</th>
+                        </tr>
+                    </thead>
+                    <ng-container *ngFor="let grupo of gruposOrden">
+                        <tbody>
+                            <tr class="bg-group-header" style="background-color: #f8f9fa;">
+                                <td colspan="5" class="fw-bold py-2 ps-3 border-bottom">
+                                    <i class="fa-solid fa-folder-open text-warning me-2"></i>{{ grupo.label | uppercase }}
+                                </td>
+                            </tr>
+                            <tr *ngFor="let item of grupo.items">
+                                <td class="text-start ps-4 fw-bold">{{ item.de_serv }}</td>
+                                <td class="text-center">{{ item.nu_personas }}</td>
+                                <td class="text-center">{{ item.nu_servicios }}</td>
+                                <td class="text-start small text-muted">{{ item.de_proveedor }}</td>
+                                <td class="text-end pe-3 fw-bold">{{ item.mo_total | number:'1.2-2' }}</td>
+                            </tr>
+                            <tr class="bg-light">
+                                <td colspan="4" class="text-end fw-bold small italic pe-3">SUB-TOTAL {{ grupo.label }}:</td>
+                                <td class="text-end pe-3 fw-bold border-top">{{ grupo.subtotal | number:'1.2-2' }}</td>
+                            </tr>
+                        </tbody>
+                    </ng-container>
+                </table>
+            </div>
+        </div>
+
+        <!-- VISTA EDITOR (SI NO ES VER 99) -->
+        <div *ngIf="cabecera?.nu_version !== 99" class="table-container-scroll mt-2">
+            <table class="table-excel">
+                <thead>
+                    <tr class="header-main">
+                        <th colspan="17">
+                            <div class="d-flex justify-content-between align-items-center px-2">
+                                <span>PRESUPUESTO DE SERVICIOS</span>
+                                <button type="button" class="btn btn-xs btn-outline-light" (click)="duplicarItemsInternos()">DUPLICAR SELECCIONADOS</button>
+                            </div>
+                        </th>
+                    </tr>
+                    <tr class="header-sub text-center">
+                        <th style="width: 30px;"></th>
+                        <th>Tipo</th><th>Pax</th><th>Serv.</th><th>Detalle</th>
+                        <th>U.Afec</th><th>T.Afec</th><th>U.Inaf</th><th>T.Inaf</th><th>IGV</th><th>Tarifa</th>
+                        <th>FEE</th><th>IGV F.</th><th>Total F.</th><th>TOTAL</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr *ngFor="let item of items; let i = index">
+                        <td class="text-center"><input type="checkbox" [(ngModel)]="item.selected"></td>
+                        <td style="position: relative;">
+                            <input type="text" [(ngModel)]="item.de_serv" (input)="buscarTipo(item)" class="cell-input">
+                            <div class="types-dropdown shadow" *ngIf="item.showTipos">
+                                <div *ngFor="let t of item.filteredTipos" (click)="seleccionarTipo(t, item)" class="type-option">{{t.de_serv}}</div>
+                            </div>
+                        </td>
+                        <td><input type="number" [(ngModel)]="item.nu_pax" (input)="calcular(item)" class="cell-input text-center"></td>
+                        <td><input type="number" [(ngModel)]="item.nu_servicios" (input)="calcular(item)" class="cell-input text-center"></td>
+                        <td><input type="text" [(ngModel)]="item.de_detalle" class="cell-input"></td>
+                        <td class="bg-green-cell"><input type="number" [(ngModel)]="item.mo_unitario_afec" (input)="calcular(item)" class="cell-input text-end"></td>
+                        <td class="text-end">{{ item.mo_total_afec | number:'1.2-2' }}</td>
+                        <td class="bg-green-cell"><input type="number" [(ngModel)]="item.mo_unitario_inafec" (input)="calcular(item)" class="cell-input text-end"></td>
+                        <td class="text-end">{{ item.mo_total_inafec | number:'1.2-2' }}</td>
+                        <td class="text-end">{{ item.mo_igv | number:'1.2-2' }}</td>
+                        <td class="text-end fw-bold">{{ item.mo_tarifa_total | number:'1.2-2' }}</td>
+                        <td class="bg-blue-cell" style="position: relative;">
+                            <input type="number" [(ngModel)]="item.mo_fee" (input)="calcular(item)" (click)="abrirSelectorFee(item)" class="cell-input text-end">
+                            <div class="fees-dropdown shadow" *ngIf="item.showFees">
+                                <div *ngFor="let f of item.filteredFees" (click)="seleccionarFee(f, item)" class="fee-option d-flex justify-content-between">
+                                    <span class="x-small">{{ f.desc }}</span>
+                                    <span class="fw-bold">{{ f.esPorcentaje ? '8%' : (f.valor | number:'1.2-2') }}</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-end">{{ item.mo_igv_fee | number:'1.2-2' }}</td>
+                        <td class="text-end">{{ item.mo_tot_fee | number:'1.2-2' }}</td>
+                        <td class="bg-total-cell text-end fw-bold">{{ item.mo_total | number:'1.2-2' }}</td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="mt-3"><button class="btn btn-sm btn-success" (click)="grabar()">GRABAR CAMBIOS</button></div>
+        </div>
+
+        <!-- CUADRO RESUMEN GLOBAL -->
+        <div class="row mt-5 justify-content-end">
+            <div class="col-md-6">
+                <table class="table table-bordered table-sm shadow-sm">
+                    <tr>
+                        <td rowspan="4" class="bg-primary text-white text-center align-middle fw-bold" style="width: 40%;">RESUMEN FINANCIERO</td>
+                        <td class="bg-light ps-3 fw-bold small">TOTAL INAFECTA:</td>
+                        <td class="text-end pe-3">{{ getGlobal('mo_total_inafec') | number:'1.2-2' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="bg-light ps-3 fw-bold small">TOTAL AFECTA (BASE + FEE):</td>
+                        <td class="text-end pe-3">{{ getGlobal('AFECTO_TOTAL') | number:'1.2-2' }}</td>
+                    </tr>
+                    <tr>
+                        <td class="bg-light ps-3 fw-bold small">TOTAL IGV (18%):</td>
+                        <td class="text-end pe-3">{{ getGlobal('IGV_TOTAL') | number:'1.2-2' }}</td>
+                    </tr>
+                    <tr class="table-info">
+                        <td class="ps-3 fw-bold">TOTAL USD:</td>
+                        <td class="text-end pe-3 fw-bold fs-5">{{ getGlobal('mo_total') | number:'1.2-2' }}</td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

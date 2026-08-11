@@ -1,0 +1,159 @@
+/* --- LAYOUT Y FUENTES --- */
+.content-container { 
+    max-width: 1600px; 
+    margin: 0 auto; 
+    width: 98%;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+}
+
+.main-title { color: #0f3d2e; font-weight: 800; text-transform: uppercase; font-size: 1.4rem; }
+
+/* --- TABS (OPCIONES) --- */
+.custom-tabs .nav-link {
+    color: #666;
+    font-size: 0.75rem;
+    font-weight: 700;
+    border: 1px solid #dee2e6;
+    background: #f8f9fa;
+    margin-right: 5px;
+    padding: 8px 20px;
+    border-radius: 10px 10px 0 0 !important;
+    transition: all 0.2s;
+}
+
+.custom-tabs .nav-link.active {
+    background: #fff !important;
+    border-bottom: 2px solid #001d3d !important;
+    color: #001d3d !important;
+}
+
+.nav-link.tab-approved { background-color: #198754 !important; color: white !important; border-color: #146c43 !important; }
+.nav-link.tab-approved.active { background-color: #146c43 !important; border-bottom: 3px solid #ffc107 !important; }
+
+/* Barra de progreso en tabs */
+.progress-container-tab { width: 50px; height: 4px; background: rgba(0,0,0,0.1); border-radius: 4px; overflow: hidden; }
+.tab-approved .progress-container-tab { background: rgba(255,255,255,0.3); }
+.progress-bar-tab { height: 100%; background-color: #0d6efd; transition: width 0.4s; }
+.tab-approved .progress-bar-tab { background-color: #fff; }
+.percent-text { font-size: 0.6rem; font-weight: 800; margin-top: 1px; }
+
+/* --- FICHA TÉCNICA --- */
+.budget-card { background: white; border-radius: 8px; border: 1px solid #001d3d; overflow: hidden; }
+.card-header-excel { background: #001d3d; color: white; text-align: center; padding: 6px; font-weight: 700; font-size: 0.8rem; letter-spacing: 1px; }
+.sheet-info-grid { display: flex; flex-direction: column; border-top: 1px solid #001d3d; }
+.info-row { display: flex; border-bottom: 1px solid #eee; }
+.info-cell { padding: 6px 12px; font-size: 0.75rem; display: flex; align-items: center; }
+.info-cell.label { width: 15%; background: #f8f9fa; font-weight: 700; color: #333; border-right: 1px solid #ddd; }
+.info-cell.value { flex: 1; border-right: 1px solid #eee; font-weight: 500; }
+
+/* --- TABLAS ESTILO EXCEL (Compacto) --- */
+.group-banner {
+    background: #212529;
+    color: #fff;
+    font-size: 0.7rem;
+    letter-spacing: 0.5px;
+    border: 1px solid #000;
+}
+
+.table-excel {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.68rem; /* Letra pequeña igual que en ingreso */
+    background: white;
+}
+
+.table-excel th, .table-excel td {
+    border: 1px solid #444;
+    padding: 3px 4px; /* Padding reducido para compactar */
+    line-height: 1.2;
+}
+
+/* Encabezados de Tabla */
+.header-sub th { background: #f2f2f2; font-weight: 700; color: #000; }
+.bg-blue-light { background-color: #bde0fe !important; }
+.bg-green-light { background-color: #d8f3dc !important; }
+.bg-blue-medium { background-color: #a2d2ff !important; }
+.bg-blue-dark-total { background-color: #001d3d !important; color: white !important; }
+
+/* Etiquetas de columnas de colores */
+.bg-green-strong-label { background-color: #99d98c !important; font-weight: 700; }
+.bg-blue-medium-label { background-color: #a2d2ff !important; font-weight: 700; }
+
+/* Celdas de Datos por Color */
+.bg-green-cell { background-color: #f1f8f1; }
+.bg-blue-cell { background-color: #f0f7ff; }
+.bg-total-cell { background-color: #48cae4 !important; font-weight: 800; }
+
+/* --- RESUMEN FINAL --- */
+.table-resumen-final { border-collapse: collapse; margin: 0 auto; width: 450px; }
+.table-resumen-final td { border: 1px solid #000; padding: 4px 12px; font-size: 0.75rem; }
+.resumen-label-sub { background-color: #bde0fe !important; font-weight: 700; text-align: center; width: 180px; }
+.resumen-value { background-color: #f8f9fa; text-align: right; font-weight: 700; font-family: 'Courier New', Courier, monospace; }
+
+/* --- MODALES Y ACCIONES --- */
+.modal-backdrop-blur {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px);
+    display: flex; justify-content: center; align-items: center; z-index: 2000;
+}
+
+.modal-card-xl { background: white; border-radius: 12px; width: 98%; max-width: 1650px; overflow: hidden; box-shadow: 0 15px 50px rgba(0,0,0,0.3); }
+
+/* --- BOTONES --- */
+.btn-sm { font-size: 0.7rem; font-weight: 700; }
+.rounded-pill { padding-left: 20px !important; padding-right: 20px !important; }
+
+.approved-badge {
+    position: absolute; top: -12px; right: 20px;
+    background: #198754; color: white;
+    padding: 4px 15px; border-radius: 20px;
+    font-size: 0.65rem; font-weight: 800; z-index: 10;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+}
+
+.border-approved { border: 2px solid #198754 !important; }
+
+/* --- BARRA INFERIOR --- */
+.fixed-bottom-bar {
+    position: fixed; bottom: 0; left: 0; width: 100%;
+    background: white; border-top: 1px solid #ddd;
+    padding: 12px; box-shadow: 0 -5px 15px rgba(0,0,0,0.08);
+    z-index: 1050;
+}
+
+/* Optimizaciones de utilidad */
+.text-end { text-align: right; }
+.text-center { text-align: center; }
+.fw-bold { font-weight: 700; }
+.small { font-size: 0.65rem; }
+
+.card-footer-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between; /* Empuja el trash a la derecha */
+    min-height: 50px;
+    background-color: #f8f9fa;
+}
+
+.card-footer-actions .btn-sm {
+    font-size: 0.65rem; /* Letra pequeña como solicitaste */
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 5px 15px;
+}
+
+.btn-icon.text-danger {
+    transition: transform 0.2s, color 0.2s;
+    padding: 0 10px;
+}
+
+.btn-icon.text-danger:hover {
+    color: #a71d2a !important;
+    transform: scale(1.1);
+}
+
+/* Opcional: Si quieres que el botón "Modificar" tenga un color específico */
+.btn-dark {
+    background-color: #343a40;
+    border: none;
+}
