@@ -22,11 +22,12 @@ export class EventoFormComponent implements OnInit, AfterViewInit {
   @ViewChild('rangePicker') rangePickerElement!: ElementRef;
 
   form: FormGroup;
+  fp: any;
+  
+  // Propiedades restauradas para el HTML
   mostrarAvisoDuplicado = false;
   confirmadoManual = false;
   textoBoton = 'Guardar Evento';
-  fp: any;
-  
 
   // Clientes
   clientesFiltrados: any[] = [];
@@ -42,7 +43,7 @@ export class EventoFormComponent implements OnInit, AfterViewInit {
   ) {
     this.form = this.fb.group({
       id_evento: [null],
-      co_cliente: ['000000'], // Por defecto código genérico
+      co_cliente: ['000000'],
       de_maestro_visual: ['', Validators.required],
       de_proveedor: ['AC TOURS'],
       nu_pax: ['', [Validators.required, Validators.pattern("^[0-9]*$")]],
@@ -72,83 +73,40 @@ export class EventoFormComponent implements OnInit, AfterViewInit {
     }
   }
 
-  onClienteInput() {
-    const valor = this.form.get('de_maestro_visual')?.value;
-    this.clienteSeleccionadoDeLista = false; // Resetear flag al escribir
+  ngAfterViewInit() { 
+    this.initPicker(); 
+  }
 
-    if (valor && valor.length >= 2) {
-      this.buscandoCliente = true;
-      this.eventosService.buscarClientes(valor).subscribe({
-        next: (res) => {
-          this.clientesFiltrados = res;
-          this.showClientesDropdown = res.length > 0;
-          this.buscandoCliente = false;
-          this.cdr.detectChanges(); 
-        },
-        error: () => { this.buscandoCliente = false; this.cdr.detectChanges(); }
-      });
-    } else {
-      this.showClientesDropdown = false;
+  /**
+   * Corrige el error de "un día menos" al cargar fechas de la DB
+   */
+  private limpiarFechaParaPicker(fecha: any): string {
+    if (!fecha) return '';
+    if (typeof fecha === 'string') {
+      return fecha.split('T')[0]; // Toma solo YYYY-MM-DD
     }
+    return fecha;
   }
-
-  onClienteBlur() {
-    setTimeout(() => {
-      this.showClientesDropdown = false;
-      this.verificarYSetearClienteManual();
-      this.cdr.detectChanges();
-    }, 200);
-  }
-
-  seleccionarCliente(cl: any) {
-    this.form.patchValue({ 
-      co_cliente: cl.co_maestro,
-      de_maestro_visual: cl.de_maestro,
-      co_cia_cl: cl.co_cia,
-      de_maestro_cl: cl.de_maestro,
-      co_ruc_cl: cl.co_ruc,
-      nu_dni_cl: cl.nu_dni
-    });
-    this.clienteSeleccionadoDeLista = true;
-    this.showClientesDropdown = false;
-    this.cdr.detectChanges();
-  }
-
-  // Cierre y validación de cliente manual al hacer clic fuera
-  @HostListener('document:click', ['$event'])
-  clickout(event: any) {
-    if (!this.el.nativeElement.contains(event.target)) {
-      this.showClientesDropdown = false;
-      this.verificarYSetearClienteManual();
-      this.cdr.detectChanges();
-    }
-  }
-
-  verificarYSetearClienteManual() {
-    const nombreVisual = this.form.get('de_maestro_visual')?.value;
-    // Si hay texto pero no se eligió de la lista, forzamos valores manuales
-    if (nombreVisual && !this.clienteSeleccionadoDeLista) {
-      this.form.patchValue({
-        co_cliente: '000000',
-        de_maestro_cl: nombreVisual.toUpperCase(),
-        co_cia_cl: '01',
-        co_ruc_cl: '',
-        nu_dni_cl: ''
-      });
-    }
-  }
-
-  // --- RESTO DE MÉTODOS ---
-
-  ngAfterViewInit() { this.initPicker(); }
 
   initPicker() {
+    const fechasPrestablecidas = [];
+    if (this.data && this.data.fe_evento) {
+        fechasPrestablecidas.push(this.limpiarFechaParaPicker(this.data.fe_evento));
+        if (this.data.fe_evento_fin) {
+            fechasPrestablecidas.push(this.limpiarFechaParaPicker(this.data.fe_evento_fin));
+        }
+    }
+
     this.fp = flatpickr(this.rangePickerElement.nativeElement, {
-      mode: 'range', locale: Spanish, dateFormat: 'Y-m-d',
+      mode: 'range',
+      locale: Spanish,
+      dateFormat: 'Y-m-d',
+      defaultDate: fechasPrestablecidas,
       onChange: (selectedDates) => {
         if (selectedDates.length > 0) {
           const inicio = selectedDates[0];
           const fin = selectedDates[1] || selectedDates[0];
+          
           this.form.patchValue({
             fe_evento: this.formatDbDate(inicio),
             fe_evento_fin: this.formatDbDate(fin)
@@ -165,12 +123,67 @@ export class EventoFormComponent implements OnInit, AfterViewInit {
     return `${year}-${month}-${day}`;
   }
 
+  // --- LÓGICA DE CLIENTES ---
+  onClienteInput() {
+    const valor = this.form.get('de_maestro_visual')?.value;
+    this.clienteSeleccionadoDeLista = false;
+    if (valor && valor.length >= 2) {
+      this.buscandoCliente = true;
+      this.eventosService.buscarClientes(valor).subscribe({
+        next: (res) => {
+          this.clientesFiltrados = res;
+          this.showClientesDropdown = res.length > 0;
+          this.buscandoCliente = false;
+          this.cdr.detectChanges(); 
+        },
+        error: () => { this.buscandoCliente = false; this.cdr.detectChanges(); }
+      });
+    } else {
+      this.showClientesDropdown = false;
+    }
+  }
+
+  seleccionarCliente(cl: any) {
+    this.form.patchValue({ 
+      co_cliente: cl.co_maestro,
+      de_maestro_visual: cl.de_maestro,
+      co_cia_cl: cl.co_cia,
+      de_maestro_cl: cl.de_maestro,
+      co_ruc_cl: cl.co_ruc,
+      nu_dni_cl: cl.nu_dni
+    });
+    this.clienteSeleccionadoDeLista = true;
+    this.showClientesDropdown = false;
+    this.cdr.detectChanges();
+  }
+
+  onClienteBlur() {
+    setTimeout(() => {
+      this.showClientesDropdown = false;
+      this.verificarYSetearClienteManual();
+      this.cdr.detectChanges();
+    }, 200);
+  }
+
+  verificarYSetearClienteManual() {
+    const nombreVisual = this.form.get('de_maestro_visual')?.value;
+    if (nombreVisual && !this.clienteSeleccionadoDeLista) {
+      this.form.patchValue({
+        co_cliente: '000000',
+        de_maestro_cl: nombreVisual.toUpperCase(),
+        co_cia_cl: '01'
+      });
+    }
+  }
+
+  // --- SUBMIT ---
   submit() {
-    this.verificarYSetearClienteManual(); // Asegurar antes de enviar
+    this.verificarYSetearClienteManual();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
+
     this.onSave.emit(this.form.value);
   }
 

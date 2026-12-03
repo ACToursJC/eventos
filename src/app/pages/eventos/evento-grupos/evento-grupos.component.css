@@ -518,3 +518,224 @@ input.cell-input:disabled {
 .tab-aprobado-link i {
     color: white !important;
 }
+
+.form-switch .form-check-input {
+    width: 2.5em;
+    height: 1.25em;
+    cursor: pointer;
+}
+
+.cursor-pointer {
+    cursor: pointer;
+}
+
+/* Animación opcional para cuando se desactivan los cálculos */
+.modo-historial {
+    transition: all 0.3s ease;
+}
+
+/* AJUSTE DE COLUMNAS PARA VISUALIZAR 6 CIFRAS + DECIMALES */
+/* ANCHOS PARA VISUALIZAR 6 CIFRAS */
+.col-monto { 
+    width: 115px !important; 
+    font-family: 'Consolas', monospace;
+    padding-right: 8px !important;
+}
+
+.col-u-monto { 
+    width: 100px !important; 
+}
+
+.col-total-final { 
+    width: 120px !important; 
+}
+
+/* Z-INDEX PARA QUE LOS DESPLEGABLES NO SE CORTEN */
+.table-excel td.position-relative {
+    overflow: visible !important;
+}
+
+.fees-dropdown {
+    position: absolute;
+    top: 100%;
+    z-index: 99999; /* Por encima de todo */
+    background: white;
+    border: 1px solid #333;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+}
+
+/* Tooltip clickable */
+.custom-detalle-tooltip {
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+.custom-detalle-tooltip:active { transform: scale(0.98); }
+
+/* REDUCCIÓN DE COLUMNAS DESCRIPTIVAS CON TOOLTIPS */
+.col-tipo { 
+    width: 80px !important; 
+}
+
+.col-detalle { 
+    width: 100px !important; 
+}
+
+.col-fecha { 
+    width: 85px !important; 
+}
+
+/* ESTILOS PARA LA NUEVA UBICACIÓN DE SERVICIO */
+.bg-servicio-label {
+    background-color: #f3e5f5 !important;
+    color: #4a148c !important;
+    border-bottom: 1px solid #444 !important;
+}
+
+.bg-servicio-cell {
+    background-color: #fdf7ff !important;
+}
+
+/* Mejoras de alineación numérica */
+.table-excel td.text-end {
+    padding-right: 4px !important;
+    font-family: 'Consolas', 'Courier New', monospace; /* Fuente mono para números */
+    font-weight: 600;
+}
+
+.cell-input {
+    font-size: 0.7rem;
+    height: 22px;
+}
+
+/* En tu archivo .scss */
+.form-switch.rounded-pill {
+    padding-left: 2.8rem !important;
+    display: flex;
+    align-items: center;
+
+    .form-check-input {
+        margin-left: -2.2rem !important;
+        cursor: pointer;
+        width: 2.5em;
+        height: 1.25em;
+        margin-top: 0;
+    }
+
+    .form-check-label {
+        margin-left: 0.5rem;
+        cursor: pointer;
+        line-height: 1;
+    }
+}
+
+/* El botón C por defecto es gris */
+.btn-costos-trigger {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.btn-costos-default {
+    background-color: #f8f9fa;
+    color: #999;
+}
+
+.btn-costos-success {
+    background-color: #28a745 !important;
+    color: white !important;
+    border-color: #198754 !important;
+    box-shadow: 0 0 8px rgba(40, 167, 69, 0.4);
+}
+
+.btn-costos-trigger.btn-success-costos {
+    background-color: #28a745 !important;
+    color: white !important;
+    box-shadow: 0 0 10px rgba(40, 167, 69, 0.4);
+}
+
+.drag-drop-zone {
+    border: 2px dashed #ccc;
+    border-radius: 10px;
+    padding: 15px;
+    text-align: center;
+    color: #888;
+    background: #fdfdfd;
+    transition: all 0.3s ease;
+    font-size: 11px;
+}
+
+.drag-drop-zone i {
+    font-size: 24px;
+    color: #0d6efd;
+    opacity: 0.5;
+}
+
+.drag-drop-zone.dragging {
+    border-color: #0d6efd;
+    background-color: #e7f1ff;
+    color: #0d6efd;
+    transform: scale(1.02);
+}
+
+.drag-drop-zone.dragging i {
+    opacity: 1;
+}
+
+/* ==========================================================================
+   DRAG & DROP DE BLOQUES DE CATEGORÍA
+   ========================================================================== */
+.grupo-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #adb5bd;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.grupo-drag-handle:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+    color: #ffc107;
+}
+
+.grupo-drag-handle:active {
+    cursor: grabbing;
+}
+
+.grupo-drag-preview {
+    display: flex !important;
+    align-items: center;
+    width: auto !important;
+    min-width: 420px;
+    max-width: 720px;
+    padding: 10px 16px;
+    background: #212529 !important;
+    color: #ffffff;
+    border: 2px solid #ffc107;
+    border-radius: 8px;
+    font-size: 12px;
+    z-index: 999999 !important;
+}
+
+.grupo-drag-placeholder {
+    min-height: 54px;
+    border: 2px dashed #0d6efd;
+    border-radius: 8px;
+    background: #eef5ff;
+    color: #0d6efd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    transition: transform 250ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.pool-grupos-dropzone.cdk-drop-list-dragging .grupo-bloque-draggable:not(.cdk-drag-placeholder) {
+    transition: transform 250ms cubic-bezier(0, 0, 0.2, 1);
+}

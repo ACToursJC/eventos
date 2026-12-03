@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 @Injectable({
@@ -91,8 +91,8 @@ export class EventosService {
     return this.http.delete(`${this.apiUrl}/presupuestos/${idPresupuesto}`);
   }
 
-  getTiposServicio(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.apiUrl}/tipos-servicio`);
+  getTiposServicio(term: string): Observable<any[]> {
+    return this.http.get<any[]>(`${this.apiUrl}/tipos-servicio?term=${term}`);
   }
 
   enviarPresupuestoPorEmail(data: any): Observable<any> {
@@ -175,5 +175,74 @@ export class EventosService {
 
   guardarPonentes(idPresupuesto: number, ponentes: any[]): Observable<any> {
       return this.http.post(`${this.apiUrl}/presupuestos/ponentes/guardar`, { id_presupuesto: idPresupuesto, ponentes });
+  }
+
+  revertirAprobacion(idPresupuesto: number): Observable<any> {
+    return this.http.put(`${this.apiUrl}/presupuestos/${idPresupuesto}/revertir`, {});
+  }
+
+  guardarDetalleCostos(idItem: number, data: any) {
+    return this.http.post(`${this.apiUrl}/presupuestos/item-costos/${idItem}`, data);
+  }
+
+  /**
+   * @param formData
+   */
+  uploadPresupuestoDocumento(formData: FormData, idEvento: number): Observable<any> {
+    return this.http.post(`${this.apiUrl}/presupuestos/upload-document?id_evento=${idEvento}`, formData);
+  }
+
+  getPresupuestoDocuments(idPresupuesto: number): Observable<any[]> {
+    return this.http.get<any[]>(`${this.apiUrl}/presupuestos/documents-v2/${idPresupuesto}`);
+  }
+
+  deletePresupuestoDocumento(idDoc: number): Observable<any> {
+    return this.http.delete(`${this.apiUrl}/presupuestos/documents-v2/${idDoc}`);
+  }
+
+  updatePresupuestoMetadata(id: number, de_observacion: string, nu_orden_cl: string): Observable<any> {
+      return this.http.put(`${this.apiUrl}/presupuestos/${id}/metadata`, { 
+          de_observacion, 
+          nu_orden_cl 
+      });
+  }
+
+  getDetalleCostos(idItem: number): Observable<any[]> {
+    return this.http.get<any[]>(`${this.apiUrl}/presupuestos/item-costos/${idItem}`);
+  }
+
+  uploadOrdenDocumento(formData: FormData, idPresupuesto: number, idEvento: number): Observable<any> {
+      return this.http.post(`${this.apiUrl}/ordenes/upload-document/${idPresupuesto}?id_evento=${idEvento}`, formData);
+  }
+
+  getDatosHotelSho(co_serv: string): Observable<any> {
+    const params = new HttpParams()
+      .set('co_cia', '01')
+      .set('co_serv', co_serv);
+    return this.http.get(`${this.apiUrl}/presupuestos/hotel-sho`, { params });
+  }
+
+  getMaestroDatos(co_maestro: string): Observable<any> {
+    return this.http.get(`${this.apiUrl}/maestro-datos/${co_maestro}`);
+  }
+
+  getMaestroOperador(co_maestro: string): Observable<any> {
+    return this.http.get(`${this.apiUrl}/maestro-operador/${co_maestro}`);
+  }
+
+  // Subir documento por ítem de costo
+  uploadItemDocumento(formData: FormData, idEvento: number, idItemRaiz: number, idPresupuesto?: number) {
+    let url = `${this.apiUrl}/ordenes/upload-document/${idPresupuesto || 0}?id_evento=${idEvento}&id_item_raiz=${idItemRaiz}`;
+    return this.http.post(url, formData);
+  }
+
+  // Obtener documentos de un ítem por id_item_raiz
+  getItemDocuments(idItemRaiz: number) {
+    return this.http.get<any[]>(`${this.apiUrl}/presupuestos/item-documents/${idItemRaiz}`);
+  }
+
+  // Eliminar documento
+  deleteDocumento(idDoc: number) {
+    return this.http.delete(`${this.apiUrl}/presupuestos/documents-v2/${idDoc}`);
   }
 }

@@ -1,0 +1,368 @@
+@import 'flatpickr/dist/flatpickr.css';
+
+.modal-overlay-blur {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 999999;
+}
+
+.modal-card-large {
+    background: white;
+    border-radius: 12px;
+    height: 95vh !important;
+    max-height: 95vh !important;
+    width: 95vw;
+    max-width: 1450px;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+}
+
+.modal-header-custom {
+    flex-shrink: 0 !important;
+    background: #0f3d2e;
+    color: white;
+    padding: 10px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.modal-body {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 15px !important;
+}
+
+/* Footer que nunca se desplaza fuera de la vista */
+.modal-footer {
+    flex-shrink: 0 !important;
+    background: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+    padding: 10px 20px;
+}
+
+/* Estilo para una barra de desplazamiento elegante */
+.modal-body::-webkit-scrollbar {
+    width: 8px;
+}
+.modal-body::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+.modal-body::-webkit-scrollbar-thumb {
+    background: #bbb;
+    border-radius: 4px;
+}
+.modal-body::-webkit-scrollbar-thumb:hover {
+    background: #888;
+}
+
+.btn-type-toggle {
+    border: 2px solid #ddd; padding: 8px 25px; background: white; color: #999;
+    font-weight: 700; border-radius: 8px; transition: 0.3s;
+    &.btn-selected { background: #28a745; color: white; border-color: #28a745; }
+}
+
+.room-bar { border: 1.5px solid #eee; }
+
+.btn-room-option {
+    border: 1px solid #ccc; background: white; color: #555; padding: 4px 12px;
+    font-size: 11px; font-weight: 700; border-radius: 4px;
+    &:disabled { background: #f4f4f4; color: #bbb; border-color: #eee; }
+    &.btn-hab-active { background: #0f3d2e; color: white; border-color: #0f3d2e; }
+}
+
+.input-pax-mini { width: 60px; text-align: center; border: 1px solid #ccc; font-weight: 800; }
+
+.table-triple-row {
+    width: 100%; border-collapse: collapse; font-size: 11px;
+    th { background: #0f3d2e; color: white; padding: 10px 5px; text-align: center; }
+    td { border: 1px solid #ddd; padding: 4px; }
+    input { width: 75px; text-align: right; border: 1px solid #ccc; padding: 2px; }
+    .select-mon { font-weight: bold; border: none; }
+    .val-readonly { background: #f8f9fa; text-align: right; width: 90px; }
+    
+    .prov { background: white; }
+    .us { background: #e8f5e9; }
+    .real { background: #fff9c4; font-weight: bold; }
+}
+
+.btn-check-calc { background: #0f3d2e; color: white; border: none; border-radius: 50%; width: 22px; height: 22px; }
+
+.btn-close-white {
+    background: transparent; border: none; color: white; font-size: 20px; cursor: pointer;
+    &::after { content: '×'; }
+}
+
+/* ========================================================
+   ESTILOS BASE PARA INPUT-GROUP-CUSTOM (BORDE Y LABEL)
+   ======================================================== */
+.input-group-custom {
+    position: relative;
+    border: 1px solid #ced4da;
+    border-radius: 8px;
+    padding: 4px 10px;
+    background: white;
+    display: flex;
+    align-items: center;
+    min-height: 38px;
+    margin-top: 10px;
+
+    label {
+        position: absolute;
+        top: -8px !important;
+        left: 10px !important;
+        background: white !important;
+        padding: 0 4px !important;
+        font-size: 10px !important;
+        font-weight: 800 !important;
+        color: #0f3d2e !important;
+        text-transform: uppercase;
+        z-index: 5 !important;
+        line-height: 1 !important;
+        pointer-events: none;
+    }
+
+    input {
+        width: 100%;
+        border: none !important;
+        outline: none !important;
+        font-size: 0.82rem;
+        font-weight: 600;
+        background: transparent;
+        padding: 0;
+        height: 28px;
+    }
+}
+
+.dropdown-container {
+    position: relative;
+}
+
+.custom-dropdown-list {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    max-height: 200px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 0 0 8px 8px;
+    z-index: 1100;
+    overflow-y: auto;
+    box-shadow: 0 8px 15px rgba(0,0,0,0.1);
+}
+
+.dropdown-option {
+    display:flex;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 11px;
+    border-bottom: 1px solid #f5f5f5;
+    &:hover {
+        background-color: #f0f7f4;
+        color: #0f3d2e;
+    }
+    &:last-child { border-bottom: none; }
+}
+
+.table-triple-row {
+    .prov { background-color: #ffffff; }
+    .conv { background-color: #e3f2fd; color: #1565c0; font-style: italic; }
+    .us   { background-color: #e8f5e9; }
+    .real { background-color: #fff9c4; font-weight: bold; border-top: 2px solid #fbc02d; }
+    
+    input[readonly] {
+        background-color: transparent;
+        border: none;
+        cursor: default;
+    }
+}
+
+.input-tc {
+    width: 80px;
+    border: 1.5px solid #0f3d2e;
+    border-radius: 4px;
+    text-align: center;
+    font-weight: bold;
+    color: #0f3d2e;
+}
+
+.input-tc-box {
+    width: 80px;
+    height: 30px;
+    border: 2px solid #0f3d2e;
+    border-radius: 6px;
+    text-align: center;
+    font-weight: 800;
+    color: #0f3d2e;
+    background: #fff9c4;
+}
+
+.btn-link-xs {
+    font-size: 10px;
+    color: #d32f2f;
+    text-decoration: underline;
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+/* BOTONES DE TIPO EN LÍNEA */
+.btn-type-toggle-flex {
+    flex: 1;
+    border: 1.5px solid #ccc;
+    background: white;
+    color: #888;
+    padding: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &.btn-selected {
+        background-color: #28a745 !important;
+        color: white !important;
+        border-color: #28a745 !important;
+        box-shadow: 0 4px 10px rgba(40, 167, 69, 0.2);
+    }
+}
+
+.bg-warning-light { background-color: #fffde7 !important; }
+.room-bar { border: 1.5px solid #dee2e6; }
+.btn-room-option {
+    border: 1px solid #ccc;
+    background: white;
+    padding: 4px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 4px;
+    &:hover { background: #0f3d2e; color: white; }
+}
+
+.col-md-5 .card {
+    border-left: 4px solid #0f3d2e !important;
+}
+
+.col-4 .input-group-custom {
+    margin-top: 5px;
+    margin-bottom: 5px;
+    
+    input {
+        padding: 4px 8px;
+        font-size: 11px;
+    }
+    
+    label {
+        font-size: 8px;
+        top: -8px;
+    }
+}
+
+.btn-room-option {
+    padding: 6px 10px;
+    min-width: 45px;
+}
+
+.x-micro { font-size: 8px; font-weight: bold; color: #0f3d2e; display: block; margin-bottom: 2px; }
+.popover-trigger { background: #fdfdfd; border: 1px dashed #ccc; border-radius: 4px; min-height: 22px; font-size: 10px; }
+
+.fees-dropdown {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 140px;
+    z-index: 9999 !important;
+    background: white;
+    border: 1.5px solid #0f3d2e;
+    border-radius: 8px;
+    padding: 10px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+
+    label { font-size: 9px; font-weight: 800; color: #0f3d2e; margin-bottom: 2px; display: block; }
+    input { text-align: center; font-weight: bold; }
+}
+
+.table-responsive {
+    overflow: visible !important;
+}
+
+.table-triple-row {
+    td { position: relative; }
+    .val-readonly { background: #f8f9fa; }
+    th { font-size: 8.5px; padding: 4px 2px !important; }
+}
+
+input.border-primary {
+    border: 1px solid #01579b !important;
+    border-radius: 4px;
+}
+
+.btn-adjust-night {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    border-radius: 50%;
+    border: none;
+    color: white;
+    font-size: 10px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    
+    &.btn-success {
+        background-color: #28a745;
+        &:hover { background-color: #218838; }
+    }
+    
+    &.btn-danger {
+        background-color: #dc3545;
+        &:hover { background-color: #c82333; }
+    }
+}
+
+/* ========================================================
+   AJUSTES ESPECÍFICOS PARA EL CAMPO FECHAS Y FLATPICKR
+   ======================================================== */
+.input-group-custom .flatpickr-wrapper {
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    height: 100% !important;
+}
+
+.input-group-custom input.range-picker-input,
+.input-group-custom input[id^="picker-"] {
+    width: 100% !important;
+    border: none !important;
+    outline: none !important;
+    background: transparent !important;
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    padding-left: 2px !important;
+    padding-right: 28px !important;
+    height: 28px !important;
+}
+
+::ng-deep .flatpickr-calendar {
+    z-index: 1000005 !important;
+}

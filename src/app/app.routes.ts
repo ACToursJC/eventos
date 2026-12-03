@@ -6,24 +6,47 @@ import { EventoConsolidadoComponent } from './pages/eventos/evento-consolidado/e
 import { EventoGruposComponent } from './pages/eventos/evento-grupos/evento-grupos.component';
 import { unsavedChangesGuard } from './components/guards/unsaved-changes.guard';
 import { OrdenesComponent } from './pages/eventos/ordenes/ordenes.component';
+import { SideLoginComponent } from './pages/authentication/side-login/side-login.component';
+
+// 1. IMPORTAR EL GUARD DESDE EL ARCHIVO QUE CREAMOS
+import { authGuard } from './guards/auth.guard'; 
 
 export const routes: Routes = [
+  { path: '', redirectTo: 'login', pathMatch: 'full' },
+  
+  { 
+    path: 'login', 
+    component: SideLoginComponent 
+  },
+
   {
     path: '',
     component: LayoutComponent,
+    canActivate: [authGuard],
     children: [
-      { path: 'eventos-list', component: EventosListComponent },
+      { 
+        path: 'eventos-list', 
+        component: EventosListComponent 
+      },
       { 
         path: 'eventos/:id/configurar', 
-        component: EventoGruposComponent,
-        canDeactivate: [unsavedChangesGuard]
+        component: EventoGruposComponent, 
+        canDeactivate: [unsavedChangesGuard] 
       },
-      { path: 'eventos/:id/configurar', component: EventoGruposComponent },
-      { path: 'eventos/:id', component: EventosComponent },
-      { path: 'eventos/:id/consolidado', component: EventoConsolidadoComponent },
-      { path: '', redirectTo: 'eventos-list', pathMatch: 'full' },
-      { path: 'eventos/:id/ordenes', component: OrdenesComponent }
+      { 
+        path: 'eventos/:id', 
+        component: EventosComponent 
+      },
+      { 
+        path: 'eventos/:id/consolidado', 
+        component: EventoConsolidadoComponent 
+      },
+      { 
+        path: 'eventos/:id/ordenes', 
+        component: OrdenesComponent 
+      },
     ]
   },
-  { path: '**', redirectTo: 'eventos-list' }
+
+  { path: '**', redirectTo: 'login' }
 ];

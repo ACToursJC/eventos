@@ -10,11 +10,19 @@
   <!-- Parte Derecha: Avatar y Logout -->
   <div class="header-right">
     <div class="user-info">
-      <div class="avatar-circle">A</div>
-      <span class="user-name">Administrador</span>
+      <!-- Mostramos la inicial dinámica -->
+      <div class="avatar-circle">{{ getInicial() }}</div>
+      
+      <div class="text-details">
+        <span class="user-name">
+            {{ usuario.de_nom_solicitante }} {{ usuario.de_pat_solicitante }}
+        </span>
+        <small class="user-role">{{ usuario.de_email }}</small>
+      </div>
     </div>
     
-    <button class="logout-btn" title="Cerrar Sesión">
+    <!-- Botón de Logout conectado al método -->
+    <button (click)="logout()" class="logout-btn" title="Cerrar Sesión">
       <i class="fa-solid fa-right-from-bracket"></i>
     </button>
   </div>

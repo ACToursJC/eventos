@@ -3,6 +3,9 @@ import { forkJoin } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { AuthService } from '../../../services/auth.service';
+import { CostosComponent } from '../../costos/costos.component';
+
 import { 
   DragDropModule, 
   CdkDragDrop, 
@@ -29,7 +32,8 @@ interface VariableEvento {
     CommonModule, 
     FormsModule, 
     EventoPresupuestoComponent,
-    DragDropModule
+    DragDropModule,
+    CostosComponent
   ],
   templateUrl: './evento-grupos.component.html',
   styleUrls: ['./evento-grupos.component.css']
@@ -93,13 +97,45 @@ export class EventoGruposComponent implements OnInit {
   opcionesPresupuesto: any[] = [];
   idPresupuestoActivo: number | null = null;
   isModalOrdenOpen = false;
-  formOrden = { orden_pago: '', fecha: '', factura: '', observaciones: '' };
-  lista100: number[] = Array.from({length: 100}, (_, i) => i + 1);
+  isModalResumenOpen = false;
+  resumenOpcionActual = {
+    titulo: '',
+    totalInafecta: 0,
+    totalAfecta: 0,
+    totalIgv: 0,
+    totalGeneral: 0
+  };
+
+  selectedProveedorObj: any = null;
+  documentosDeItemsSeleccionados: any[] = [];
+  cargandoDocumentosOrden: boolean = false;
+
+  formOrden = { 
+    orden_pago: '', 
+    fecha: '', 
+    factura: '', 
+    orden_cliente: '',
+    observaciones: '',
+    archivos: [] as File[],
+    nombreArchivo: ''
+  };
+  lista100: number[] = Array.from({length: 101}, (_, i) => i);
   proveedorInput: string = '';
   variablesLista: any[] = [];
+  presupuestoActivoCompleto: any = null;
 
   showExcelMenu: boolean = false;
   todosLosPresupuestosRaw: any[] = []; 
+
+    showModalCostos = false;
+    itemParaCostos: any = null;
+    bloqueParaCostos: any = null;
+
+  feeAutomaticoEnabled: boolean = true;
+
+    selectedFile: File | null = null;
+    eventDocuments: any[] = [];
+    showDocsTooltip = false;
 
   isEditorDetalleOpen = false;
   tempDetalleTexto = '';
@@ -186,10 +222,7 @@ export class EventoGruposComponent implements OnInit {
     { desc: 'WEB CHECK IN (NACIONAL)', valor: 5.00 }
   ];
 
-  
-  
-
-  constructor(private route: ActivatedRoute, private router: Router, private eventosService: EventosService, private cdr: ChangeDetectorRef) { }
+  constructor(private authService: AuthService, private route: ActivatedRoute, private router: Router, private eventosService: EventosService, private cdr: ChangeDetectorRef) { }
 
   ngOnInit() {
     this.route.paramMap.subscribe(params => {
@@ -285,11 +318,10 @@ export class EventoGruposComponent implements OnInit {
         });
   }
 
-  cargarOpcionesYMaestros() {
-    this.eventosService.getTiposServicio().subscribe(t => this.tiposMaestros = t);
-    this.cargarCatalogoGlobal();
-    this.cargarTodo(); // Carga evento y opciones
-  }
+    cargarOpcionesYMaestros() {
+        this.cargarCatalogoGlobal();
+        this.cargarTodo(); 
+    }
 
   async seleccionarPestana(op: any) {
     if (this.idPresupuestoActivo === op.id_presupuesto) return;
@@ -329,27 +361,71 @@ export class EventoGruposComponent implements OnInit {
       });
   }
 
-  seleccionarPorcentaje(event: any, item: any) {
-    const val = event.target.value;
-    const pct = val ? Number(val.split(':').pop().trim()) : null;
-    if (!pct) {
-        item.currentFeePct = null;
-        item.selectedFeeObject = null;
-        item.mo_fee = 0;
-    } else {
-        item.currentFeePct = pct;
-        item.selectedFeeObject = {
-            desc: `FEE ${pct}%`,
-            valor: pct / 100,
-            esPorcentaje: true
-        };
+    seleccionarPorcentaje(event: any, item: any, bloque?: any) {
+        const val = event.target.value;
+        const pct = (val !== undefined && val !== null && val !== "") ? Number(val.split(':').pop().trim()) : null;
+
+        if (pct === null) {
+            item.currentFeePct = null;
+            item.selectedFeeObject = null;
+            item.mo_fee = 0;
+        } else {
+            item.currentFeePct = pct;
+            item.selectedFeeObject = {
+                desc: `FEE ${pct}%`,
+                valor: pct / 100,
+                esPorcentaje: true
+            };
+            const rawFee = item.mo_tarifa_total * (pct / 100);
+            item.mo_fee = this.round(rawFee);
+        }
+
+        const bloqueActual = bloque || this.poolGrupos.find(g => g.items.includes(item));
+        this.calcular(item, bloqueActual, 'otro');
+        if (bloqueActual) this.marcarCambio(bloqueActual);
+
+        setTimeout(() => {
+            item.showFees = false;
+            this.cdr.detectChanges();
+        }, 300);
     }
-    this.calcular(item);
-    setTimeout(() => {
-        item.showFees = false;
-        this.cdr.detectChanges();
-    }, 300);
-  }
+
+    opcionTieneOrdenesGeneradas(): boolean {
+        return this.poolGrupos.some(bloque => 
+            bloque.items.some((it: any) => it.tieneOrdenes)
+        );
+    }
+
+    async toggleAprobacion() {
+        if (!this.idPresupuestoActivo) return;
+
+        const esAprobadoActual = this.esLaAprobada();
+
+        if (!esAprobadoActual) {
+            // Lógica de APROBAR (Lo que ya tenías)
+            this.aprobarOpcionActual();
+        } else {
+            // Lógica de REVERTIR (NUEVA)
+            const result = await Swal.fire({
+                title: '¿Regresar a estado Cotización?',
+                text: "Esto permitirá editar montos y agregar filas. Solo puedes hacerlo si no hay órdenes de pago.",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, Editar',
+                cancelButtonText: 'Mantener Aprobado'
+            });
+
+            if (result.isConfirmed) {
+                this.eventosService.revertirAprobacion(this.idPresupuestoActivo).subscribe({
+                    next: () => {
+                        this.cargarTodo(); // Recarga para que las pestañas vuelvan a azul y se habiliten botones
+                        Swal.fire('Modo Edición', 'Ahora puedes modificar esta cotización.', 'success');
+                    },
+                    error: (err) => Swal.fire('Error', err.error.error || 'No se pudo revertir', 'error')
+                });
+            }
+        }
+    }
 
   /*async nuevaOpcionEnBlanco() {
     const autoNombre = `OPCIÓN ${this.opcionesPresupuesto.length + 1}`;
@@ -360,29 +436,47 @@ export class EventoGruposComponent implements OnInit {
     });
   }*/
 
-  async nuevaOpcionEnBlanco() {
-    const numerosDeGrupo = this.opcionesPresupuesto
-        .map(o => {
-            const nombre = o.de_nombre_opcion || '';
-            const match = nombre.match(/GRUPO\s+(\d+)/i);
-            return match ? parseInt(match[1], 10) : 0;
-        })
-        .filter(n => n > 0);
-    const maxGrupoActual = numerosDeGrupo.length > 0 ? Math.max(...numerosDeGrupo) : 0;
-    const proximoNumeroGrupo = maxGrupoActual + 1;
-    const nombreDefault = `GRUPO ${proximoNumeroGrupo} - OPCIÓN A`;
-    this.eventosService.inicializarPresupuesto(this.idEvento, nombreDefault).subscribe({
-        next: (res: any) => {
-            this.opcionesPresupuesto.push(res);
-            this.agruparOpcionesPorGrupo();
-            this.seleccionarPestana(res);
-            Swal.fire('Nuevo Grupo', `Se ha creado el "${nombreDefault}" correctamente.`, 'success');
-        },
-        error: (err) => {
-            Swal.fire('Error', 'No se pudo crear el nuevo grupo.', 'error');
+    async nuevaOpcionEnBlanco() {
+        const numerosDeCotizacion = this.opcionesPresupuesto
+            .map(o => {
+                const nombre = o.de_nombre_opcion || '';
+                // Buscamos el número después de la palabra COTIZACIÓN
+                const match = nombre.match(/COTIZACIÓN\s+(\d+)/i);
+                return match ? parseInt(match[1], 10) : 0;
+            })
+            .filter(n => n > 0);
+        
+        const maxCotActual = numerosDeCotizacion.length > 0 ? Math.max(...numerosDeCotizacion) : 0;
+        const proximoNumeroCot = maxCotActual + 1;
+        
+        // Nuevo nombre por defecto
+        const nombreDefault = `COTIZACIÓN ${proximoNumeroCot} - OPCIÓN A`;
+        
+        this.eventosService.inicializarPresupuesto(this.idEvento, nombreDefault).subscribe({
+            next: (res: any) => {
+                this.opcionesPresupuesto.push(res);
+                this.agruparOpcionesPorGrupo();
+                this.seleccionarPestana(res);
+                Swal.fire('Nueva Cotización', `Se ha creado la "${nombreDefault}" correctamente.`, 'success');
+            },
+            error: (err) => {
+                Swal.fire('Error', 'No se pudo crear la nueva cotización.', 'error');
+            }
+        });
+    }
+
+    getNroPresupuestoMostrar(): string {
+        const opActual = this.opcionesPresupuesto.find(o => o.id_presupuesto === this.idPresupuestoActivo);
+        if (!opActual) return '00000000';
+        
+        // Si ya está aprobada y tiene número oficial, mostramos ese
+        if (opActual && opActual.co_estado === 'A' && opActual.nu_presupuesto_oficial) {
+            return this.formatearOchoDigitos(opActual.nu_presupuesto_oficial);
         }
-    });
-  }
+        
+        // Si es borrador, mostramos el ID interno como referencia temporal o solo ceros
+        return 'S/N';
+    }
 
   async editarNombreOpcion(op: any) {
     const { value: nombre } = await Swal.fire({
@@ -489,6 +583,7 @@ export class EventoGruposComponent implements OnInit {
             // Imprimir la opción que tengo abierta actualmente (sea borrador u aprobada)
             const opActual = this.opcionesPresupuesto.find((o: any) => o.id_presupuesto === this.idPresupuestoActivo);
             if (!opActual) break;
+            dataParaExcel.titulo = `PRESUPUESTO N°: ${this.formatearOchoDigitos(opActual.id_presupuesto)} - ${opActual.de_nombre_opcion}`;
             dataParaExcel.titulo = `REPORTE DE OPCIÓN: ${opActual.de_nombre_opcion}`;
             dataParaExcel.detallePresupuesto = (opActual.detallePresupuesto || []).map((it: any) => ({
                 ...it,
@@ -561,7 +656,8 @@ export class EventoGruposComponent implements OnInit {
     }
 
     try {
-        const workbook = await this.generarExcelFormatoEstandar(dataParaExcel);
+        //const workbook = await this.generarExcelFormatoEstandar(dataParaExcel);
+        const workbook = await this.crearLibroExcelOficial(dataParaExcel, false);
         const buffer = await workbook.xlsx.writeBuffer();
         saveAs(new Blob([buffer]), nombreArchivo.replace(/ /g, '_'));
         Swal.close();
@@ -599,7 +695,14 @@ export class EventoGruposComponent implements OnInit {
       const fee = p.detallePresupuesto?.reduce((acc: number, it: any) => acc + (parseFloat(it.mo_fee) || 0), 0) || 0;
       return afec + fee;
   }
-  getResumenIGV(p: any): number { return this.round(this.getResumenAfecta(p) * 0.18); }
+    getResumenIGV(p: any): number {
+        return this.round(
+            p.detallePresupuesto?.reduce(
+                (acc: number, it: any) => acc + (parseFloat(it.mo_igv) || 0) + (parseFloat(it.mo_igv_fee) || 0),
+                0
+            ) || 0
+        );
+    }
   getResumenTotal(p: any): number { return this.round(this.getResumenInafecta(p) + this.getResumenAfecta(p) + this.getResumenIGV(p)); }
 
   eliminarOpcionActual() {
@@ -614,22 +717,110 @@ export class EventoGruposComponent implements OnInit {
     });
   }
 
-  buscarProveedorSuperior() {
-    if (!this.proveedorInput) {
-      this.showProveedorDropdown = false;
-      return;
-    }
-    const bus = this.proveedorInput.toLowerCase();
-    this.filteredProveedoresSuperior = this.tiposMaestros.filter((t: any) =>
-      t.de_serv.toLowerCase().includes(bus)
-    ).slice(0, 10);
-    this.showProveedorDropdown = this.filteredProveedoresSuperior.length > 0;
-  }
+    buscarProveedorSuperior() {
+        const bus = (this.proveedorInput || '').trim();
 
-  seleccionarProveedorSuperior(t: any) {
-    this.proveedorInput = t.de_serv;
-    this.showProveedorDropdown = false;
-  }
+        // REGLA: Solo busca si hay 3 o más caracteres
+        if (bus.length < 3) {
+            this.filteredProveedoresSuperior = [];
+            this.showProveedorDropdown = false;
+            return;
+        }
+
+        // Llamada al servidor bajo demanda
+        this.eventosService.getTiposServicio(bus).subscribe({
+            next: (res) => {
+                this.filteredProveedoresSuperior = res;
+                this.showProveedorDropdown = res.length > 0;
+                this.cdr.detectChanges(); // Forzamos refresco para ver la lista
+            },
+            error: (err) => console.error("❌ Error buscando proveedores:", err)
+        });
+    }
+
+    buscarProveedorFila(it: any) {
+        const query = (it.de_serv || '').trim();
+        if (query.length < 3) {
+            it.filteredProveedores = [];
+            it.showProveedorDropdown = false;
+            return;
+        }
+        this.eventosService.getTiposServicio(query).subscribe({
+            next: (res: any[]) => {
+                it.filteredProveedores = res || [];
+                it.showProveedorDropdown = it.filteredProveedores.length > 0;
+                this.cdr.detectChanges();
+            },
+            error: (err) => {
+                console.error("❌ Error buscando proveedor en fila:", err);
+                it.filteredProveedores = [];
+                it.showProveedorDropdown = false;
+            }
+        });
+    }
+
+    seleccionarProveedorSuperior(t: any) {
+        this.proveedorInput = t.de_serv;
+        this.selectedProveedorObj = t;
+        this.showProveedorDropdown = false;
+        console.log("🏨 Hotel seleccionado en el padre:", t);
+    }
+
+    seleccionarProveedorFila(t: any, it: any, bloque: any) {
+        it.de_serv = t.de_serv;
+
+        if (t.id_serv) it.id_serv = t.id_serv;
+        if (t.id_proveedor) it.id_proveedor = t.id_proveedor;
+
+        it.showProveedorDropdown = false;
+        this.marcarCambio(bloque);
+    }
+
+    async editarNombreCotizacion(grupo: any) {
+        const { value: nuevoNombre } = await Swal.fire({
+            title: 'Editar Nombre de Cotización',
+            input: 'text',
+            inputValue: grupo.nombre,
+            showCancelButton: true,
+            confirmButtonText: 'Actualizar',
+            cancelButtonText: 'Cancelar'
+        });
+
+        if (nuevoNombre && nuevoNombre !== grupo.nombre) {
+            Swal.fire({ title: 'Actualizando Cotización...', didOpen: () => Swal.showLoading() });
+
+            // Iteramos por todas las opciones de este grupo para renombrar su prefijo
+            const peticiones = grupo.opciones.map((op: any) => {
+            // Extraemos la parte de la "Opcion" (ej: "OPCIÓN A" o "PRESUPUESTO 1")
+            const parteDerecha = op.de_nombre_opcion.includes(' - ') 
+                ? op.de_nombre_opcion.split(' - ')[1] 
+                : op.de_nombre_opcion;
+            
+            const nuevoNombreCompleto = `${nuevoNombre.toUpperCase()} - ${parteDerecha}`;
+
+            // Llamamos al servicio para actualizar el nombre en BD
+            // Enviamos el objeto con el nombre cambiado y sus items actuales
+            return this.eventosService.guardarPresupuestoCompleto({
+                id_evento: this.idEvento,
+                id_presupuesto: op.id_presupuesto,
+                de_nombre_opcion: nuevoNombreCompleto,
+                items: op.detallePresupuesto || [] 
+            });
+            });
+
+            // Ejecutamos todas las actualizaciones
+            forkJoin(peticiones).subscribe({
+            next: () => {
+                this.grupoSeleccionadoNombre = nuevoNombre.toUpperCase();
+                this.cargarTodo(); // Recargamos para refrescar la jerarquía
+                Swal.fire('¡Éxito!', 'Nombre de cotización actualizado.', 'success');
+            },
+            error: () => {
+                Swal.fire('Error', 'No se pudieron actualizar algunas versiones.', 'error');
+            }
+            });
+        }
+        }
 
   /*async crearYAgregar() {
     if (!this.grupoInput.trim()) {
@@ -653,550 +844,712 @@ export class EventoGruposComponent implements OnInit {
     }
   }*/
 
-  async crearYAgregar() {
-    if (!this.grupoInput.trim()) {
-        Swal.fire('Atención', 'Seleccione una categoría', 'warning');
-        return;
+    async crearYAgregar() {
+        if (!this.grupoInput.trim()) {
+            Swal.fire('Atención', 'Seleccione una categoría', 'warning');
+            return;
+        }
+        
+        // Si no hay presupuesto activo o la pestaña está vacía, aseguramos el ID
+        if (!this.idPresupuestoActivo) {
+            await this.nuevaOpcionEnBlanco();
+        }
+        
+        this.ejecutarAgregarFilaAlBloque();
     }
-    
-    // Si no hay presupuesto activo o la pestaña está vacía, aseguramos el ID
-    if (!this.idPresupuestoActivo) {
-        await this.nuevaOpcionEnBlanco();
+
+    ejecutarAgregarFilaAlBloque() {
+        const dg = this.grupoInput.toUpperCase();
+        const dsg = this.subGrupoInput.toUpperCase() || 'GENERAL';
+        const provNombre = this.proveedorInput.toUpperCase();
+        
+        // Obtenemos el código del objeto que guardamos en el paso anterior
+        const provCodigo = this.selectedProveedorObj ? this.selectedProveedorObj.co_serv : '';
+
+        let bloque = this.poolGrupos.find((p: any) => p.de_grupo === dg && p.de_subgrupo === dsg);
+        if (!bloque) {
+            bloque = { 
+                de_grupo: dg, 
+                de_subgrupo: dsg,
+                de_proveedor_bloque: provNombre,
+                id_grupo: this.idGrupoSeleccionado, 
+                id_subgrupo: this.idSubGrupoSeleccionado, 
+                items: [] 
+            };
+            this.poolGrupos.unshift(bloque);
+        }
+        
+        // Pasamos el nombre y el código a la función que crea la fila
+        this.agregarFila(bloque, provNombre, provCodigo);
+        
+        // Limpiamos los inputs
+        this.proveedorInput = '';
+        this.selectedProveedorObj = null; 
     }
-    
-    this.ejecutarAgregarFilaAlBloque();
-  }
 
-  ejecutarAgregarFilaAlBloque() {
-    const dg = this.grupoInput.toUpperCase();
-    const dsg = this.subGrupoInput.toUpperCase() || 'GENERAL';
-    const prov = this.proveedorInput.toUpperCase();
-    let bloque = this.poolGrupos.find((p: any) => p.de_grupo === dg && p.de_subgrupo === dsg);
-    if (!bloque) {
-      bloque = { 
-        de_grupo: dg, 
-        de_subgrupo: dsg,
-        de_proveedor_bloque: prov,
-        id_grupo: this.idGrupoSeleccionado, 
-        id_subgrupo: this.idSubGrupoSeleccionado, 
-        items: [] 
-      };
-      this.poolGrupos.unshift(bloque);
+    guardarBloque(bloque: any) {
+        this.generarOpcionCompleta();
     }
-    this.agregarFila(bloque, prov);
-    this.proveedorInput = '';
-  }
 
-  guardarBloque(bloque: any) {
-    this.generarOpcionCompleta();
-  }
-
-  recolectarTodosLosItems() {
-    const itemsParaEnviar: any[] = [];
-    this.poolGrupos.forEach(bloque => {
-        bloque.items.forEach((it: any) => {
+    recolectarTodosLosItems() {
+        const itemsParaEnviar: any[] = [];
+        this.poolGrupos.forEach((bloque, bloqueIdx) => {
+        bloque.items.forEach((it: any, itemIdx: number) => {
             const paxReal = this.esLaAprobada() ? it.nu_pax_total : it.nu_personas;
+
+            const fIniStr = this.formatearYMD(it.fe_inicio) || this.formatearYMD(it.fe_detalle_proveedor);
+            const fFinStr = it.fe_inicio
+            ? (this.formatearYMD(it.fe_fin) || fIniStr)
+            : (this.formatearYMD(it.fe_detallefinal_proveedor) || fIniStr);
+
             itemsParaEnviar.push({
-                ...it,
-                de_formula_afec: it.de_formula_afec || null,
-                de_formula_inafec: it.de_formula_inafec || null,
-                // NUEVAS COLUMNAS OTROS
-                mo_otros: Number(it.mo_otros) || 0,
-                nu_otros_pct: Number(it.nu_otros_pct) || 0,
-                fg_otros_pct: it.fg_otros_pct || 'N',
-                de_formula_otros: it.de_formula_otros || null,
-
-                nu_personas: Number(paxReal) || 0,
-                nu_personas_original: Number(it.nu_pax_original) || 0,
-                nu_servicios: Number(it.nu_servicios) || 0,
-                de_proveedor: it.de_proveedor || '',
-                de_serv: it.de_serv || '',
-                co_serv: it.co_serv || '',
-                fe_detalle_proveedor: it.fe_inicio,
-                fe_detallefinal_proveedor: it.fe_fin,
-                id_grupo: bloque.id_grupo,
-                id_subgrupo: bloque.id_subgrupo,
-                id_item_raiz: it.id_item_raiz || it.id_presupuesto_item,
-                tp_movimiento: it.tp_movimiento || 'O',
-                mo_unitario_afec: Number(it.mo_unitario_afec) || 0,
-                mo_total_afec: Number(it.mo_total_afec) || 0,
-                mo_unitario_inafec: Number(it.mo_unitario_inafec) || 0,
-                mo_total_inafec: Number(it.mo_total_inafec) || 0,
-                mo_igv: Number(it.mo_igv) || 0,
-                mo_tarifa_total: Number(it.mo_tarifa_total) || 0,
-                mo_fee: Number(it.mo_fee) || 0,
-                mo_igv_fee: Number(it.mo_igv_fee) || 0,
-                mo_tot_fee: Number(it.mo_tot_fee) || 0,
-                mo_servicio: Number(it.mo_servicio) || 0,
-                nu_pct_servicio: Number(it.currentServPct) || 0,
-                mo_total: Number(it.mo_total) || 0,
-                nu_presupuesto_asignado: it.nu_presupuesto_asignado || null
-            });
-        });
-    });
-    return itemsParaEnviar;
-  }
-
-  cargarTodo() {
-    this.cargando = true;
-    console.log("--- INICIANDO CARGA DE DATOS ---");
-    
-    this.eventosService.getEventoById(this.idEvento).subscribe({
-      next: (eventoData) => {
-        this.evento = eventoData;
-        console.log("Evento cargado:", this.evento);
-
-        this.eventosService.getPresupuestosPorEvento(this.idEvento).subscribe({
-          next: (res: any[]) => {
-            console.log("Presupuestos recibidos del servidor (Total):", res.length);
-            
-            // LÍNEA IMPORTANTE: Guardamos la respuesta completa para el reporte de órdenes de Excel
-            this.todosLosPresupuestosRaw = res; 
-
-            // 1. Filtrar las opciones (excluyendo órdenes de pago versión 99)
-            this.opcionesPresupuesto = res.filter((p: any) => p.nu_version !== 99);
-            this.hayOrdenesGeneradas = res.some((p: any) => p.nu_version === 99);
-
-            console.log("Opciones de presupuesto filtradas (Tabuladores):", this.opcionesPresupuesto);
-            this.agruparOpcionesPorGrupo();
-
-            if (this.opcionesPresupuesto.length > 0) {
-              // 2. Intentar mantener la pestaña activa o seleccionar la primera
-              let activa = this.opcionesPresupuesto.find(o => o.id_presupuesto === this.idPresupuestoActivo);
-              
-              if (!activa) {
-                activa = this.opcionesPresupuesto[0];
-                console.log("No se encontró presupuesto activo previo. Seleccionando por defecto:", activa.de_nombre_opcion);
-              }
-
-              this.idPresupuestoActivo = activa.id_presupuesto;
-              this.nombreOpcionInput = activa.de_nombre_opcion;
-              
-              // 3. LOG CRÍTICO: Ver los items del presupuesto seleccionado
-              console.log(`Cargando items para Presupuesto ID: ${this.idPresupuestoActivo} (${activa.de_nombre_opcion})`);
-              console.log("Items crudos del presupuesto:", activa.detallePresupuesto);
-
-              if (!activa.detallePresupuesto || activa.detallePresupuesto.length === 0) {
-                console.warn("⚠️ ALERTA: El presupuesto seleccionado no tiene items (detallePresupuesto está vacío).");
-              }
-
-              this.cargarPonentes(this.idPresupuestoActivo!);
-              this.procesarItemsParaPool(activa.detallePresupuesto || [], res);
-            } else {
-              console.warn("No hay presupuestos disponibles para este evento.");
-              this.idPresupuestoActivo = null;
-              this.poolGrupos = [];
-            }
-            
-            this.cargando = false;
-            this.cdr.detectChanges();
-          },
-          error: (err) => {
-            console.error('Error al cargar presupuestos:', err);
-            this.cargando = false;
-          }
-        });
-      },
-      error: (err) => {
-        console.error('Error al obtener el evento específico:', err);
-        this.cargando = false;
-      }
-    });
-  }
-
-  extraerDeObs(obs: string, clave: string): string {
-    if (!obs) return '-';
-    const partes = obs.split('|');
-    const encontrado = partes.find(p => p.toUpperCase().includes(clave.toUpperCase() + ':'));
-    if (encontrado) {
-      const valor = encontrado.split(':')[1];
-      return valor ? valor.trim() : '-';
-    }
-    return '-';
-  }
-
-  procesarItemsParaPool(itemsRaw: any[], todoElResumen: any[]) {
-    const gruposMap = new Map();
-    const ordenesEmitidas = todoElResumen.filter(op => op.nu_version === 99);
-    const esAprobada = this.esLaAprobada();
-
-    itemsRaw.forEach((it: any) => {
-        const key = `${it.de_grupo || 'SIN GRUPO'}-${it.de_subgrupo || 'GENERAL'}`;
-        if (!gruposMap.has(key)) {
-            gruposMap.set(key, {
-                de_grupo: it.de_grupo || 'SIN GRUPO', 
-                de_subgrupo: it.de_subgrupo || 'GENERAL',
-                id_grupo: it.id_grupo, 
-                id_subgrupo: it.id_subgrupo, 
-                isSaved: true, 
-                checkboxMaestro: false, 
-                items: []
-            });
-        }
-
-        const miIdRaiz = it.id_item_raiz || it.id_presupuesto_item;
-
-        // IDENTIFICAR TODAS LAS ÓRDENES VINCULADAS A ESTE ÍTEM RAÍZ
-        const misOrdenes = ordenesEmitidas.filter(orden => 
-            orden.detallePresupuesto && orden.detallePresupuesto.some((d: any) => d.id_item_raiz === miIdRaiz)
-        ).map(o => ({
-            id_presupuesto: o.id_presupuesto,
-            nro_orden: o.de_nombre_opcion.replace('ORDEN: ', ''),
-            factura: this.extraerDeObs(o.de_observacion, 'FACTURA'),
-            fecha: this.extraerDeObs(o.de_observacion, 'FECHA')
-        }));
-
-        let paxYaPagados = 0;
-        ordenesEmitidas.forEach(orden => {
-            const itemsEnOC = (orden.detallePresupuesto || []).filter((d: any) => 
-                d.id_item_raiz === miIdRaiz && d.tp_movimiento !== 'P'
-            );
-            itemsEnOC.forEach((ioc: any) => paxYaPagados += (Number(ioc.nu_personas) || 0));
-        });
-
-        const originalFijo = Number(it.nu_personas_original) || Number(it.nu_personas) || 0; 
-        const totalProyectadoEnBD = Number(it.nu_personas) || 0; 
-        const historial = paxYaPagados; 
-        const saldoPendiente = esAprobada ? Math.max(0, totalProyectadoEnBD - historial) : totalProyectadoEnBD;
-
-        // Lógica de recuperación de Fee
-        const moFeeDB = parseFloat(it.mo_fee) || 0;
-        const tarifaDB = parseFloat(it.mo_tarifa_total) || 0;
-        const servDB = parseFloat(it.nu_servicios) || 1;
-        const paxDB = Number(it.nu_personas) || 1;
-
-        let detectedFee = this.feesList.find(f => 
-            f.esPorcentaje 
-            ? (this.round(tarifaDB * f.valor) === this.round(moFeeDB)) 
-            : (f.valor === this.round(moFeeDB / paxDB / servDB))
-        );
-
-        if (!detectedFee && tarifaDB > 0 && moFeeDB > 0) {
-            const pctCalculado = this.round((moFeeDB / tarifaDB) * 100);
-            if (pctCalculado >= 1 && pctCalculado <= 100) {
-                detectedFee = { desc: `FEE ${pctCalculado}% (RECUPERADO)`, valor: pctCalculado / 100, esPorcentaje: true };
-            }
-        }
-
-        let valorPctParaSelect = null;
-        if (detectedFee && detectedFee.esPorcentaje) {
-            valorPctParaSelect = Math.round(detectedFee.valor * 100);
-        }
-
-        const igvEnBD = parseFloat(it.mo_igv) || 0;
-        const afectoEnBD = parseFloat(it.mo_total_afec) || 0;
-        const igvCalculadoEsperado = this.round(afectoEnBD * 0.18);
-        const esManual = Math.abs(igvEnBD - igvCalculadoEsperado) > 0.01;
-
-        gruposMap.get(key).items.push({
             ...it,
-            selected: false,
-            nu_pax_original: originalFijo,
-            nu_pax_total: historial,
-            nu_pax_agregar: saldoPendiente,
-            pax_minimo_historico: historial, 
-            pax_ultimo_valor: originalFijo,   
-            selectedFeeObject: detectedFee || null,
-            currentFeePct: valorPctParaSelect,
-            
-            // ESTADOS DE CONTROL DE ÓRDENES
-            tieneOrdenes: esAprobada && misOrdenes.length > 0,
-            ordenesAsociadas: misOrdenes,
-            showOrdenesTooltip: false, // Flag para UI
-            
-            showTooltip: false,
-            isNew: !it.id_presupuesto_item,
-            fe_inicio: it.fe_detalle_proveedor ? new Date(it.fe_detalle_proveedor) : null,
-            fe_fin: it.fe_detallefinal_proveedor ? new Date(it.fe_detallefinal_proveedor) : null,
-            fe_rango: this.generarTextoRango(it.fe_detalle_proveedor, it.fe_detallefinal_proveedor),
-            isIgvManual: esManual
+            nu_orden: (bloqueIdx + 1) * 1000 + (itemIdx + 1),
+            de_formula_afec: it.de_formula_afec || null,
+            de_formula_inafec: it.de_formula_inafec || null,
+            mo_otros: Number(it.mo_otros) || 0,
+            nu_otros_pct: Number(it.nu_otros_pct) || 0,
+            fg_otros_pct: it.fg_otros_pct || 'N',
+            de_formula_otros: it.de_formula_otros || null,
+
+            nu_personas: Number(paxReal) || 0,
+            nu_personas_original: Number(it.nu_pax_original) || 0,
+            nu_servicios: Number(it.nu_servicios) || 0,
+            de_proveedor: it.de_proveedor || '',
+            de_serv: it.de_serv || '',
+            co_serv: it.co_serv || '',
+            co_maestro: it.co_maestro || it.costo_detalle_propio?.co_maestro || '',
+            costo_detalle_propio: it.costo_detalle_propio || null,
+
+            fe_detalle_proveedor: fIniStr,
+            fe_detallefinal_proveedor: fFinStr,
+
+            id_grupo: bloque.id_grupo,
+            id_subgrupo: bloque.id_subgrupo,
+            de_grupo: bloque.de_grupo,
+            de_subgrupo: bloque.de_subgrupo,
+
+            id_item_raiz: Number(it.id_item_raiz) || Number(it.id_presupuesto_item),
+            tp_movimiento: it.tp_movimiento || 'O',
+            mo_unitario_afec: Number(it.mo_unitario_afec) || 0,
+            mo_total_afec: Number(it.mo_total_afec) || 0,
+            mo_unitario_inafec: Number(it.mo_unitario_inafec) || 0,
+            mo_total_inafec: Number(it.mo_total_inafec) || 0,
+            mo_igv: Number(it.mo_igv) || 0,
+            mo_tarifa_total: Number(it.mo_tarifa_total) || 0,
+            mo_fee: Number(it.mo_fee) || 0,
+            mo_igv_fee: Number(it.mo_igv_fee) || 0,
+            mo_tot_fee: Number(it.mo_tot_fee) || 0,
+            mo_servicio: Number(it.mo_servicio) || 0,
+            nu_pct_servicio: Number(it.currentServPct) || 0,
+            mo_total: Number(it.mo_total) || 0,
+            nu_presupuesto_asignado: it.nu_presupuesto_asignado || null
+            });
         });
-    });
-
-    this.poolGrupos = Array.from(gruposMap.values());
-    this.cdr.detectChanges();
-  }
-
-  verOrdenEspecifica(idOrden: number) {
-    this.router.navigate(['/eventos', this.idEvento, 'ordenes'], { queryParams: { autoOpen: idOrden } });
-  }
-
-  recuperarItemsDeOpcionGuardada() {
-    this.cargando = true;
-    this.eventosService.getPresupuestosPorEvento(this.idEvento).subscribe(presus => {
-      const miOpcion = presus.find(p => p.id_presupuesto === this.idPresupuestoEdicion);
-      if (miOpcion) {
-        this.procesarItemsParaPool(miOpcion.detallePresupuesto || [], presus);
-      }
-      this.cargando = false;
-      this.cdr.detectChanges();
-    });
-}
-
-  cargarCatalogoGlobal() {
-    this.eventosService.getGruposGlobales().subscribe((res: any[]) => {
-      this.listaGrupos = res; this.filteredGrupos = res;
-      this.cdr.detectChanges();
-    });
-  }
-
-  recuperarItemsDelEvento() {
-    this.cargando = true;
-    this.eventosService.getPresupuestosPorEvento(this.idEvento).subscribe(presus => {
-        this.eventosService.getItemsPool(this.idEvento).subscribe((itemsRaw: any[]) => {
-            this.procesarItemsParaPool(itemsRaw, presus);
-            this.cargando = false;
-            this.cdr.detectChanges();
         });
-    });
-}
-
-  onGrupoChange() {
-    if (!this.grupoInput) { this.idGrupoSeleccionado = null; this.subGrupoInput = ''; this.listaSubGrupos = []; this.showGroups = false; return; }
-    this.showGroups = true;
-    this.filteredGrupos = this.listaGrupos.filter((g: any) => g.de_grupo.toLowerCase().includes(this.grupoInput.toLowerCase()));
-    const exacto = this.listaGrupos.find((g: any) => g.de_grupo.toUpperCase() === this.grupoInput.toUpperCase());
-    if (exacto) this.seleccionarGrupo(exacto);
-  }
-
-  seleccionarGrupo(g: any) {
-    this.grupoInput = g.de_grupo; this.idGrupoSeleccionado = g.id_grupo; this.showGroups = false;
-    this.subGrupoInput = ''; this.idSubGrupoSeleccionado = null;
-    this.eventosService.getSubGrupos(g.id_grupo).subscribe((res: any[]) => { this.listaSubGrupos = res; this.filteredSubs = res; this.cdr.detectChanges(); });
-  }
-
-  onSubChange() {
-    this.showSubs = true;
-    this.filteredSubs = this.listaSubGrupos.filter((s: any) => s.de_subgrupo.toLowerCase().includes(this.subGrupoInput.toLowerCase()));
-    const exacto = this.listaSubGrupos.find((s: any) => s.de_subgrupo.toUpperCase() === this.subGrupoInput.toUpperCase());
-    if (exacto) this.idSubGrupoSeleccionado = exacto.id_subgrupo;
-  }
-
-  seleccionarSub(s: any) { this.subGrupoInput = s.de_subgrupo; this.idSubGrupoSeleccionado = s.id_subgrupo; this.showSubs = false; }
-
-  guardarNuevoGrupo() {
-    this.eventosService.crearGrupo({ de_grupo: this.grupoInput.toUpperCase() }).subscribe((res: any) => {
-      this.cargarCatalogoGlobal(); this.idGrupoSeleccionado = res.id_grupo;
-      Swal.fire({ title: 'Éxito', text: 'Categoría Registrada', icon: 'success', timer: 800, showConfirmButton: false });
-    });
-  }
-
-  guardarNuevoSubGrupo() {
-    this.eventosService.crearSubGrupo({ id_grupo: this.idGrupoSeleccionado, de_subgrupo: this.subGrupoInput.toUpperCase() }).subscribe((res: any) => {
-      this.idSubGrupoSeleccionado = res.id_subgrupo;
-      this.eventosService.getSubGrupos(this.idGrupoSeleccionado!).subscribe((r: any[]) => { this.listaSubGrupos = r; this.filteredSubs = r; });
-      Swal.fire({ title: 'Éxito', text: 'Sub-grupo Registrado', icon: 'success', timer: 800, showConfirmButton: false });
-    });
-  }
-
-  agregarFila(bloque: any, nombreServicioDefault: string = '') {
-    // 1. FUNCIÓN INTERNA PARA PARSEAR FECHAS DE FORMA SEGURA
-    const parsearFechaSeguro = (fechaStr: any): Date | null => {
-      if (!fechaStr) return null;
-      
-      // Si ya es un objeto Date, lo devolvemos
-      if (fechaStr instanceof Date) return fechaStr;
-
-      // Si es un string, intentamos extraer año, mes y día
-      // Esto maneja formatos "YYYY-MM-DD" y "YYYY-MM-DDTHH:mm:ss..."
-      const match = fechaStr.toString().match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (match) {
-        const year = parseInt(match[1], 10);
-        const month = parseInt(match[2], 10) - 1; // Meses en JS son 0-11
-        const day = parseInt(match[3], 10);
-        return new Date(year, month, day);
-      }
-
-      // Intento final por si viene en otro formato
-      const d = new Date(fechaStr);
-      return isNaN(d.getTime()) ? null : d;
-    };
-
-    // 2. OBTENER FECHAS DEL EVENTO
-    const fechaInicio = parsearFechaSeguro(this.evento?.fe_evento);
-    const fechaFin = parsearFechaSeguro(this.evento?.fe_evento_fin);
-
-    const nuevoItem: any = {
-      selected: false,
-      de_serv: nombreServicioDefault,
-      nu_personas: this.evento?.nu_pax || 1,
-      nu_servicios: 1,
-      de_proveedor: '',
-      fe_inicio: fechaInicio,
-      fe_fin: fechaFin,
-      fe_rango: '', // Se calcula abajo
-      mo_unitario_afec: 0,
-      mo_total_afec: 0,
-      mo_unitario_inafec: 0,
-      mo_total_inafec: 0,
-      mo_igv: 0,
-      isIgvManual: false,
-      mo_tarifa_total: 0,
-      selectedFeeObject: null,
-      currentFeePct: null,
-      mo_fee: 0,
-      mo_igv_fee: 0,
-      mo_tot_fee: 0,
-      currentServPct: null,
-      mo_servicio: 0,
-      mo_total: 0,
-      bloqueado: false,
-      showTipos: false,
-      filteredTipos: [],
-      showFees: false,
-      filteredFees: [],
-      showCalendar: false,
-      showServicios: false,
-      isNew: true
-    };
-
-    // 3. ACTUALIZAR EL TEXTO DEL RANGO
-    // Usamos el método que ya tienes en el componente para generar el texto
-    if (nuevoItem.fe_inicio) {
-      this.formatearRango(nuevoItem);
+        return itemsParaEnviar;
     }
 
-    // 4. LÓGICA DE FEE AUTOMÁTICO (SI NO ES BOLETOS)
-    const nombreGrupo = (this.grupoInput || '').toUpperCase().trim();
-    if (nombreGrupo !== 'BOLETOS') {
-      const feePorDefecto = this.feesList.find(f => 
-        f.desc === 'SERVICIOS TERRESTRES Y EN DESTINO (hotel, transfers, etc)'
-      );
-      if (feePorDefecto) {
-        nuevoItem.selectedFeeObject = feePorDefecto;
-        nuevoItem.currentFeePct = 8;
-      }
+    cargarTodo() {
+        this.cargando = true;
+        console.log("--- INICIANDO CARGA DE DATOS ---");
+        
+        this.eventosService.getEventoById(this.idEvento).subscribe({
+            next: (eventoData) => {
+                this.evento = eventoData;
+                console.log("Evento cargado:", this.evento);
+
+                this.eventosService.getPresupuestosPorEvento(this.idEvento).subscribe({
+                    next: (res: any[]) => {
+                        console.log("Presupuestos recibidos del servidor (Total):", res.length);
+                        
+                        // 1. Guardamos la respuesta completa para el reporte de órdenes de Excel
+                        this.todosLosPresupuestosRaw = res; 
+
+                        // 2. Filtrar las opciones para las PESTAÑAS (excluyendo órdenes de pago versión 99)
+                        this.opcionesPresupuesto = res.filter((p: any) => p.nu_version !== 99);
+                        
+                        // 3. Verificar si existen órdenes generadas
+                        this.hayOrdenesGeneradas = res.some((p: any) => p.nu_version === 99);
+
+                        console.log("Opciones de presupuesto filtradas (Tabuladores):", this.opcionesPresupuesto);
+                        
+                        // 4. Agrupar las pestañas de cotización (Nivel 1 y 2)
+                        this.agruparOpcionesPorGrupo();
+
+                        if (res.length > 0) {
+                            // 5. BUSQUEDA CRÍTICA: Buscamos en el array ORIGINAL (res) que sí tiene la orden 38
+                            let activa = res.find(o => o.id_presupuesto === this.idPresupuestoActivo);
+                            
+                            if (!activa) {
+                                activa = this.opcionesPresupuesto[0];
+                                console.log("No se encontró presupuesto activo previo. Seleccionando por defecto:", activa?.de_nombre_opcion);
+                            }
+
+                            if (activa) {
+                                this.idPresupuestoActivo = activa.id_presupuesto;
+                                this.nombreOpcionInput = activa.de_nombre_opcion;
+                                
+                                // ASIGNACIÓN CLAVE: Guardamos el objeto completo para enviarlo al componente hijo
+                                this.presupuestoActivoCompleto = activa;
+
+                                console.log(`Cargando items para Presupuesto ID: ${this.idPresupuestoActivo} (${activa.de_nombre_opcion})`);
+                                console.log("Items crudos que viajan al detalle:", activa.detallePresupuesto);
+
+                                if (!activa.detallePresupuesto || activa.detallePresupuesto.length === 0) {
+                                    console.warn("⚠️ ALERTA: El presupuesto seleccionado no tiene items (detallePresupuesto está vacío).");
+                                }
+
+                                // 6. Cargar datos adicionales de la fila seleccionada
+                                this.cargarPonentes(this.idPresupuestoActivo!);
+                                this.procesarItemsParaPool(activa.detallePresupuesto || [], res);
+                            }
+                        } else {
+                            console.warn("No hay presupuestos disponibles para este evento.");
+                            this.idPresupuestoActivo = null;
+                            this.poolGrupos = [];
+                            this.presupuestoActivoCompleto = null;
+                        }
+                        
+                        this.cargando = false;
+                        this.cdr.detectChanges();
+                    },
+                    error: (err) => {
+                        console.error('Error al cargar presupuestos:', err);
+                        this.cargando = false;
+                        Swal.fire('Error', 'No se pudieron cargar los presupuestos', 'error');
+                    }
+                });
+            },
+            error: (err) => {
+                console.error('Error al obtener el evento específico:', err);
+                this.cargando = false;
+                Swal.fire('Error', 'No se pudo obtener la información del evento', 'error');
+            }
+        });
     }
 
-    bloque.items.push(nuevoItem);
-    bloque.isSaved = false;
+    extraerDeObs(obs: string, clave: string): string {
+        if (!obs) return '-';
+        const partes = obs.split('|');
+        const encontrado = partes.find(p => p.toUpperCase().includes(clave.toUpperCase() + ':'));
+        if (encontrado) {
+        const valor = encontrado.split(':')[1];
+        return valor ? valor.trim() : '-';
+        }
+        return '-';
+    }
 
-    // Ejecutar cálculo inicial
-    this.calcular(nuevoItem, bloque, 'otro');
-  }
+    procesarItemsParaPool(itemsRaw: any[], todoElResumen: any[]) {
+        const gruposMap = new Map();
+        // Filtramos los presupuestos que son órdenes de pago (nu_version 99)
+        const ordenesEmitidas = (todoElResumen || []).filter(op => op.nu_version === 99);
+        const esAprobada = this.esLaAprobada();
 
-  seleccionarPctServicio(event: any, item: any) {
-    const val = event.target.value;
-    const pct = val ? Number(val.split(':').pop().trim()) : null;
-    item.currentServPct = pct;
-    this.calcular(item);
-    setTimeout(() => { item.showServicios = false; this.cdr.detectChanges(); }, 300);
-  }
+        // Ordenar primero los ítems según nu_orden compuesto (bloque * 1000 + fila)
+        // Si un registro antiguo no tiene nu_orden, se ordena al final por id_presupuesto_item
+        const getOrdenSeguro = (item: any): number => {
+            const n = Number(item?.nu_orden);
+            return Number.isFinite(n) && n > 0 ? n : Number.MAX_SAFE_INTEGER;
+        };
 
-  calcular(item: any, bloque?: any, source: 'total' | 'agregar' | 'otro' = 'total') {
-    if (this.esModoLectura() && !this.esLaAprobada()) return;
+        const itemsOrdenados = [...(itemsRaw || [])].sort((a: any, b: any) => {
+            const ordenA = getOrdenSeguro(a);
+            const ordenB = getOrdenSeguro(b);
+            if (ordenA !== ordenB) return ordenA - ordenB;
+            return (Number(a?.id_presupuesto_item) || 0) - (Number(b?.id_presupuesto_item) || 0);
+        });
 
-    let factorPax: number = 0;
-
-    // --- BLOQUE 1: LÓGICA DE NEGOCIO Y CONTROL DE PASAJEROS (FUNDAMENTAL - RESTAURADO) ---
-    if (this.esLaAprobada() && item.tp_movimiento !== 'P') {
-        const historialPagado = parseFloat(item.pax_minimo_historico) || 0;
-        const originalContrato = parseFloat(item.nu_pax_original) || 0;
-
-        if (source === 'agregar') {
-            item.nu_pax_total = historialPagado + (parseFloat(item.nu_pax_agregar) || 0);
-            
-            if (item.nu_pax_total >= originalContrato) {
-                const idR = item.id_item_raiz || item.id_presupuesto_item;
-                const pIdx = bloque.items.findIndex((i: any) => i.id_item_raiz === idR && i.tp_movimiento === 'P');
-                if (pIdx !== -1) bloque.items.splice(pIdx, 1);
+        itemsOrdenados.forEach((it: any) => {
+            const key = `${it.de_grupo || 'SIN GRUPO'}-${it.de_subgrupo || 'GENERAL'}`;
+            if (!gruposMap.has(key)) {
+                gruposMap.set(key, {
+                    de_grupo: it.de_grupo || 'SIN GRUPO',
+                    de_subgrupo: it.de_subgrupo || 'GENERAL',
+                    id_grupo: it.id_grupo,
+                    id_subgrupo: it.id_subgrupo,
+                    isSaved: true,
+                    checkboxMaestro: false,
+                    items: []
+                });
             }
-            item.pax_ultimo_valor = item.nu_pax_total;
-        } 
 
-        if (source === 'total') {
-            if (item.nu_pax_total > originalContrato) {
-                this.mostrarToast(`Aumento manual no permitido.`, 'warning');
-                item.nu_pax_total = originalContrato;
-            }
+            const miIdRaiz = it.id_item_raiz || it.id_presupuesto_item;
 
-            const idRaiz = item.id_item_raiz || item.id_presupuesto_item;
-            const penalidadExistente = bloque.items.find((i: any) => i.id_item_raiz === idRaiz && i.tp_movimiento === 'P');
+            // IDENTIFICAR TODAS LAS ÓRDENES VINCULADAS A ESTE ÍTEM RAÍZ (Para el Tooltip)
+            const misOrdenes = ordenesEmitidas.filter(orden =>
+                orden.detallePresupuesto && orden.detallePresupuesto.some((d: any) => d.id_item_raiz === miIdRaiz)
+            ).map(o => ({
+                id_presupuesto: o.id_presupuesto,
+                nro_orden: o.de_nombre_opcion.replace('ORDEN: ', ''),
+                factura: this.extraerDeObs(o.de_observacion, 'FACTURA'),
+                fecha: this.extraerDeObs(o.de_observacion, 'FECHA')
+            }));
 
-            if (item.nu_pax_total < (item.pax_ultimo_valor || 0)) {
-                const delta = (item.pax_ultimo_valor || 0) - item.nu_pax_total;
-                if (!penalidadExistente) {
-                    this.crearFilaPenalidad(item, bloque, delta);
-                } else {
-                    penalidadExistente.nu_personas = (parseFloat(penalidadExistente.nu_personas) || 0) + delta;
-                    penalidadExistente.nu_pax_total = (parseFloat(penalidadExistente.nu_pax_total) || 0) + delta;
+            // SUMA DE PAX YA PAGADOS EN LAS ÓRDENES (HISTORIAL REAL)
+            let paxYaPagados = 0;
+            ordenesEmitidas.forEach(orden => {
+                const itemsEnOC = (orden.detallePresupuesto || []).filter((d: any) =>
+                    d.id_item_raiz === miIdRaiz && d.tp_movimiento !== 'P'
+                );
+                itemsEnOC.forEach((ioc: any) => paxYaPagados += (Number(ioc.nu_personas) || 0));
+            });
+
+            // --- LÓGICA DE CONTROL DE LÍMITES (CORRECCIÓN DEL ERROR 26 VS 1) ---
+
+            // 1. Establecer el tope original (Pasaj.)
+            const originalFijo = Number(it.nu_personas_original) || Number(it.nu_personas) || 0;
+
+            // 2. Validar el historial pagado (Totl.)
+            // No permitimos que visualmente la suma de órdenes exceda el contrato original
+            const historialValidado = Math.min(paxYaPagados, originalFijo);
+
+            // 3. Calcular el saldo pendiente (Agr.)
+            // Si ya está aprobada, el saldo es la resta. Si no, es el total proyectado.
+            const saldoPendiente = esAprobada ? Math.max(0, originalFijo - historialValidado) : originalFijo;
+
+            // --- FIN DE CORRECCIÓN ---
+
+            // Lógica de recuperación de Fee (Se mantiene igual)
+            const moFeeDB = parseFloat(it.mo_fee) || 0;
+            const tarifaDB = parseFloat(it.mo_tarifa_total) || 0;
+            const servDB = parseFloat(it.nu_servicios) || 1;
+            const paxDB = Number(it.nu_personas) || 1;
+
+            let detectedFee = this.feesList.find(f =>
+                f.esPorcentaje
+                    ? (this.round(tarifaDB * f.valor) === this.round(moFeeDB))
+                    : (f.valor === this.round(moFeeDB / paxDB / servDB))
+            );
+
+            if (!detectedFee && tarifaDB > 0 && moFeeDB > 0) {
+                const pctCalculado = this.round((moFeeDB / tarifaDB) * 100);
+                if (pctCalculado >= 1 && pctCalculado <= 100) {
+                    detectedFee = { desc: `FEE ${pctCalculado}% (RECUPERADO)`, valor: pctCalculado / 100, esPorcentaje: true };
                 }
-            } 
-            else if (item.nu_pax_total === originalContrato && penalidadExistente) {
-                bloque.items.splice(bloque.items.indexOf(penalidadExistente), 1);
             }
 
-            item.nu_pax_agregar = Math.max(0, item.nu_pax_total - historialPagado);
-            item.pax_ultimo_valor = item.nu_pax_total; 
+            let valorPctParaSelect = null;
+            if (detectedFee && detectedFee.esPorcentaje) {
+                valorPctParaSelect = Math.round(detectedFee.valor * 100);
+            }
+
+            const igvEnBD = this.round(parseFloat(it.mo_igv) || 0);
+            const afectoEnBD = parseFloat(it.mo_total_afec) || 0;
+            const igvCalculadoEsperado = this.round(afectoEnBD * 0.18);
+            const esManual = Math.abs(igvEnBD - igvCalculadoEsperado) > 0.001;
+
+            // Parseo seguro en hora local (evita desfase de -1 día por UTC)
+            const fIniLocal = this.parsearFechaLocal(it.fe_detalle_proveedor);
+            const fFinLocal = this.parsearFechaLocal(it.fe_detallefinal_proveedor);
+
+            // Mapeo final del ítem al pool del componente
+            gruposMap.get(key).items.push({
+                ...it,
+                nu_orden: Number(it.nu_orden) || 0,
+                selected: false,
+                nu_pax_original: originalFijo,    // Pasaj.
+                nu_pax_total: historialValidado,  // Totl. (Validado contra tope)
+                nu_pax_agregar: saldoPendiente,   // Agr. (Validado contra tope)
+
+                pax_minimo_historico: historialValidado,
+                pax_ultimo_valor: originalFijo,
+                selectedFeeObject: detectedFee || null,
+                currentFeePct: valorPctParaSelect,
+                currentServPct: Number(it.nu_pct_servicio) || 0,
+                nu_pct_servicio: Number(it.nu_pct_servicio) || 0,
+                co_serv: it.co_serv,
+
+                // ESTADOS DE CONTROL DE ÓRDENES
+                tieneOrdenes: esAprobada && misOrdenes.length > 0,
+                ordenesAsociadas: misOrdenes,
+                showOrdenesTooltip: false,
+
+                showTooltip: false,
+                isNew: !it.id_presupuesto_item,
+                fe_inicio: fIniLocal,
+                fe_fin: fFinLocal,
+                fe_detalle_proveedor: this.formatearYMD(fIniLocal),
+                fe_detallefinal_proveedor: this.formatearYMD(fFinLocal || fIniLocal),
+                fe_rango: this.generarTextoRango(fIniLocal, fFinLocal),
+                isIgvManual: esManual
+            });
+        });
+
+        this.poolGrupos = Array.from(gruposMap.values());
+        this.cdr.detectChanges();
+    }
+
+    verOrdenEspecifica(idOrden: number) {
+        this.router.navigate(['/eventos', this.idEvento, 'ordenes'], { queryParams: { autoOpen: idOrden } });
+    }
+
+    recuperarItemsDeOpcionGuardada() {
+        this.cargando = true;
+        this.eventosService.getPresupuestosPorEvento(this.idEvento).subscribe(presus => {
+        const miOpcion = presus.find(p => p.id_presupuesto === this.idPresupuestoEdicion);
+        if (miOpcion) {
+            this.procesarItemsParaPool(miOpcion.detallePresupuesto || [], presus);
+        }
+        this.cargando = false;
+        this.cdr.detectChanges();
+        });
+    }
+
+    cargarCatalogoGlobal() {
+        this.eventosService.getGruposGlobales().subscribe((res: any[]) => {
+        this.listaGrupos = res; this.filteredGrupos = res;
+        this.cdr.detectChanges();
+        });
+    }
+
+    recuperarItemsDelEvento() {
+        this.cargando = true;
+        this.eventosService.getPresupuestosPorEvento(this.idEvento).subscribe(presus => {
+            this.eventosService.getItemsPool(this.idEvento).subscribe((itemsRaw: any[]) => {
+                this.procesarItemsParaPool(itemsRaw, presus);
+                this.cargando = false;
+                this.cdr.detectChanges();
+            });
+        });
+    }
+
+    onGrupoChange() {
+        if (!this.grupoInput) { this.idGrupoSeleccionado = null; this.subGrupoInput = ''; this.listaSubGrupos = []; this.showGroups = false; return; }
+        this.showGroups = true;
+        this.filteredGrupos = this.listaGrupos.filter((g: any) => g.de_grupo.toLowerCase().includes(this.grupoInput.toLowerCase()));
+        const exacto = this.listaGrupos.find((g: any) => g.de_grupo.toUpperCase() === this.grupoInput.toUpperCase());
+        if (exacto) this.seleccionarGrupo(exacto);
+    }
+
+    seleccionarGrupo(g: any) {
+        this.grupoInput = g.de_grupo; this.idGrupoSeleccionado = g.id_grupo; this.showGroups = false;
+        this.subGrupoInput = ''; this.idSubGrupoSeleccionado = null;
+        this.eventosService.getSubGrupos(g.id_grupo).subscribe((res: any[]) => { this.listaSubGrupos = res; this.filteredSubs = res; this.cdr.detectChanges(); });
+    }
+
+    onSubChange() {
+        this.showSubs = true;
+        this.filteredSubs = this.listaSubGrupos.filter((s: any) => s.de_subgrupo.toLowerCase().includes(this.subGrupoInput.toLowerCase()));
+        const exacto = this.listaSubGrupos.find((s: any) => s.de_subgrupo.toUpperCase() === this.subGrupoInput.toUpperCase());
+        if (exacto) this.idSubGrupoSeleccionado = exacto.id_subgrupo;
+    }
+
+    seleccionarSub(s: any) { this.subGrupoInput = s.de_subgrupo; this.idSubGrupoSeleccionado = s.id_subgrupo; this.showSubs = false; }
+
+    guardarNuevoGrupo() {
+        this.eventosService.crearGrupo({ de_grupo: this.grupoInput.toUpperCase() }).subscribe((res: any) => {
+        this.cargarCatalogoGlobal(); this.idGrupoSeleccionado = res.id_grupo;
+        Swal.fire({ title: 'Éxito', text: 'Categoría Registrada', icon: 'success', timer: 800, showConfirmButton: false });
+        });
+    }
+
+    guardarNuevoSubGrupo() {
+        this.eventosService.crearSubGrupo({ id_grupo: this.idGrupoSeleccionado, de_subgrupo: this.subGrupoInput.toUpperCase() }).subscribe((res: any) => {
+        this.idSubGrupoSeleccionado = res.id_subgrupo;
+        this.eventosService.getSubGrupos(this.idGrupoSeleccionado!).subscribe((r: any[]) => { this.listaSubGrupos = r; this.filteredSubs = r; });
+        Swal.fire({ title: 'Éxito', text: 'Sub-grupo Registrado', icon: 'success', timer: 800, showConfirmButton: false });
+        });
+    }
+
+    agregarFila(bloque: any, nombreServicioDefault: string = '', codigoServicioDefault: string = '') {
+        // 1. FUNCIÓN INTERNA PARA PARSEAR FECHAS DE FORMA SEGURA
+        const parsearFechaSeguro = (fechaStr: any): Date | null => {
+        if (!fechaStr) return null;
+        
+        // Si ya es un objeto Date, lo devolvemos
+        if (fechaStr instanceof Date) return fechaStr;
+
+        // Si es un string, intentamos extraer año, mes y día
+        // Esto maneja formatos "YYYY-MM-DD" y "YYYY-MM-DDTHH:mm:ss..."
+        const match = fechaStr.toString().match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) {
+            const year = parseInt(match[1], 10);
+            const month = parseInt(match[2], 10) - 1; // Meses en JS son 0-11
+            const day = parseInt(match[3], 10);
+            return new Date(year, month, day);
         }
 
-        item.nu_pax_total = Math.floor(parseFloat(item.nu_pax_total) || 0);
-        factorPax = item.nu_pax_total;
+        // Intento final por si viene en otro formato
+        const d = new Date(fechaStr);
+        return isNaN(d.getTime()) ? null : d;
+        };
 
-    } else if (item.tp_movimiento === 'P') {
-        factorPax = parseFloat(item.nu_pax_total) || 0;
-    } else {
-        factorPax = parseFloat(item.nu_personas) || 0;
+        // 2. OBTENER FECHAS DEL EVENTO
+        const fechaInicio = parsearFechaSeguro(this.evento?.fe_evento);
+        const fechaFin = parsearFechaSeguro(this.evento?.fe_evento_fin);
+
+        const nuevoItem: any = {
+        selected: false,
+        de_serv: nombreServicioDefault,
+        co_serv: codigoServicioDefault,
+        co_maestro: this.selectedProveedorObj ? this.selectedProveedorObj.co_maestro : '',
+        nu_personas: this.evento?.nu_pax || 1,
+        nu_servicios: 1,
+        de_proveedor: '',
+        fe_inicio: fechaInicio,
+        fe_fin: fechaFin,
+        fe_rango: '', // Se calcula abajo
+        mo_unitario_afec: 0,
+        mo_total_afec: 0,
+        mo_unitario_inafec: 0,
+        mo_total_inafec: 0,
+        mo_igv: 0,
+        isIgvManual: false,
+        mo_tarifa_total: 0,
+        selectedFeeObject: null,
+        currentFeePct: null,
+        mo_fee: 0,
+        mo_igv_fee: 0,
+        mo_tot_fee: 0,
+        currentServPct: null,
+        mo_servicio: 0,
+        mo_total: 0,
+        bloqueado: false,
+        showTipos: false,
+        filteredTipos: [],
+        showFees: false,
+        filteredFees: [],
+        showCalendar: false,
+        showServicios: false,
+        isNew: true
+        };
+
+        // 3. ACTUALIZAR EL TEXTO DEL RANGO
+        // Usamos el método que ya tienes en el componente para generar el texto
+        if (nuevoItem.fe_inicio) {
+        this.formatearRango(nuevoItem);
+        }
+
+        // 4. LÓGICA DE FEE AUTOMÁTICO (SI NO ES BOLETOS)
+        const nombreGrupo = (this.grupoInput || '').toUpperCase().trim();
+        if (nombreGrupo !== 'BOLETOS') {
+        const feePorDefecto = this.feesList.find(f => 
+            f.desc === 'SERVICIOS TERRESTRES Y EN DESTINO (hotel, transfers, etc)'
+        );
+        if (feePorDefecto) {
+            nuevoItem.selectedFeeObject = feePorDefecto;
+            nuevoItem.currentFeePct = 8;
+        }
+        }
+
+        bloque.items.push(nuevoItem);
+        this.calcular(nuevoItem, bloque, 'otro');
+        bloque.isSaved = false;
     }
 
-    // --- BLOQUE 2: CÁLCULOS FINANCIEROS (CON COLUMNA OTROS) ---
-    const serv = parseFloat(item.nu_servicios) || 0;
-    const uAfec = parseFloat(item.mo_unitario_afec) || 0;
-    const uInaf = parseFloat(item.mo_unitario_inafec) || 0;
-
-    item.mo_total_afec = uAfec * factorPax * serv;
-    item.mo_total_inafec = uInaf * factorPax * serv;
-
-    if (!item.isIgvManual) {
-        item.mo_igv = item.mo_total_afec * 0.18;
+    seleccionarPctServicio(event: any, item: any, bloque?: any) {
+        const val = event.target.value;
+        const pct = val ? Number(val.split(':').pop().trim()) : null;
+        item.currentServPct = pct;
+        const bloqueActual = bloque || this.poolGrupos.find(g => g.items.includes(item));
+        this.calcular(item, bloqueActual, 'otro');
+        if (bloqueActual) this.marcarCambio(bloqueActual);
+        setTimeout(() => { item.showServicios = false; this.cdr.detectChanges(); }, 300);
     }
 
-    item.mo_tarifa_total = item.mo_total_afec + item.mo_total_inafec + item.mo_igv;
-
-    // >>> LÓGICA DE COLUMNA OTROS <<<
-    if (item.fg_otros_pct === 'S') {
-        // Cálculo basado en el porcentaje de T.Afec
-        const pct = parseFloat(item.nu_otros_pct) || 0;
-        item.mo_otros = (item.mo_total_afec * pct) / 100;
+    onFeeSwitchChange() {
+        this.poolGrupos.forEach((bloque: any) => {
+            bloque.items.forEach((item: any) => {
+                this.calcular(item, bloque, 'otro');
+            });
+            bloque.isSaved = false;
+        });
+        this.cdr.detectChanges();
     }
 
-    if (item.selectedFeeObject) {
-        const f = item.selectedFeeObject;
-        const valorFactor = parseFloat(f.valor) || 0;
-        item.mo_fee = f.esPorcentaje 
-            ? item.mo_tarifa_total * valorFactor 
-            : valorFactor * factorPax * serv;
+    onCambioBase(item: any, bloque?: any, source: 'base' | 'agregar' | 'total' = 'base') {
+        item.isIgvManual = false;
+        item._editandoIgv = false;
+        item._igvTexto = undefined;
+
+        const bloqueActual = bloque || this.poolGrupos.find(g => g.items.includes(item));
+        this.calcular(item, bloqueActual, source);
+        if (bloqueActual) {
+            this.marcarCambio(bloqueActual);
+        }
     }
 
-    item.mo_igv_fee = (item.mo_fee || 0) * 0.18;
-    item.mo_tot_fee = (item.mo_fee || 0) + item.mo_igv_fee;
+    calcular(item: any, bloque?: any, source: 'total' | 'agregar' | 'base' | 'igv_manual' | 'otro' = 'otro') {
+        if (this.esModoLectura() && !this.esLaAprobada()) return;
 
-    const factorServicio = (parseFloat(item.currentServPct) || 0) / 100;
-    item.mo_servicio = item.mo_total_afec * factorServicio;
+        const bloqueActual = bloque || this.poolGrupos.find(g => g.items.includes(item));
+        let factorPax: number = 0;
 
-    // --- CÁLCULO DEL TOTAL FINAL (INCLUYENDO OTROS) ---
-    if (item.tp_movimiento !== 'P') {
-        item.mo_total = item.mo_tarifa_total + item.mo_tot_fee + item.mo_servicio + (parseFloat(item.mo_otros) || 0);
-    } else {
-        item.mo_total = item.mo_total || 0;
+        // --- BLOQUE 1: LÓGICA DE NEGOCIO Y CONTROL DE PASAJEROS ---
+        if (this.esLaAprobada() && item.tp_movimiento !== 'P') {
+            const historialPagado = parseFloat(item.pax_minimo_historico) || 0;
+            const originalContrato = parseFloat(item.nu_pax_original) || 0;
+
+            if (source === 'agregar') {
+                item.nu_pax_total = historialPagado + (parseFloat(item.nu_pax_agregar) || 0);
+                if (item.nu_pax_total >= originalContrato && bloqueActual?.items) {
+                    const idR = item.id_item_raiz || item.id_presupuesto_item;
+                    const pIdx = bloqueActual.items.findIndex((i: any) => i.id_item_raiz === idR && i.tp_movimiento === 'P');
+                    if (pIdx !== -1) bloqueActual.items.splice(pIdx, 1);
+                }
+                item.pax_ultimo_valor = item.nu_pax_total;
+            } else if (source === 'total') {
+                if (item.nu_pax_total > originalContrato) {
+                    this.mostrarToast(`Aumento manual no permitido.`, 'warning');
+                    item.nu_pax_total = originalContrato;
+                }
+                const idRaiz = item.id_item_raiz || item.id_presupuesto_item;
+                const penalidadExistente = bloqueActual?.items?.find((i: any) => i.id_item_raiz === idRaiz && i.tp_movimiento === 'P');
+
+                if (item.nu_pax_total < (item.pax_ultimo_valor || 0)) {
+                    const delta = (item.pax_ultimo_valor || 0) - item.nu_pax_total;
+                    if (!penalidadExistente && bloqueActual) {
+                        this.crearFilaPenalidad(item, bloqueActual, delta);
+                    } else if (penalidadExistente) {
+                        penalidadExistente.nu_personas = (parseFloat(penalidadExistente.nu_personas) || 0) + delta;
+                        penalidadExistente.nu_pax_total = (parseFloat(penalidadExistente.nu_pax_total) || 0) + delta;
+                    }
+                } else if (item.nu_pax_total === originalContrato && penalidadExistente && bloqueActual?.items) {
+                    bloqueActual.items.splice(bloqueActual.items.indexOf(penalidadExistente), 1);
+                }
+                item.nu_pax_agregar = Math.max(0, item.nu_pax_total - historialPagado);
+                item.pax_ultimo_valor = item.nu_pax_total;
+            } else {
+                const paxDisponible = historialPagado + (parseFloat(item.nu_pax_agregar) || 0);
+                if (paxDisponible > 0) {
+                    item.nu_pax_total = paxDisponible;
+                } else if (!item.nu_pax_total && item.nu_personas) {
+                    item.nu_pax_total = parseFloat(item.nu_personas) || 0;
+                }
+            }
+
+            item.nu_pax_total = Math.floor(parseFloat(item.nu_pax_total) || 0);
+            factorPax = item.nu_pax_total;
+
+        } else if (item.tp_movimiento === 'P') {
+            factorPax = parseFloat(item.nu_pax_total) || 0;
+        } else {
+            factorPax = parseFloat(item.nu_personas) || 0;
+        }
+
+        // --- BLOQUE 2: CÁLCULOS FINANCIEROS ---
+        let rawTotalAfec = 0;
+        let rawTotalInaf = 0;
+        let rawIgv = 0;
+        let rawOtros = 0;
+        let rawServicio = 0;
+
+        const esCambioBase = source === 'base' || source === 'agregar' || source === 'total';
+        if (esCambioBase) {
+            item.isIgvManual = false;
+        }
+
+        // Si el usuario edita cantidades o unitarios directamente en la tabla,
+        // siempre recalculamos desde unitarios y el IGV real (18%).
+        const recalcularDesdeUnitarios = !item.tieneCostosDetallados || esCambioBase;
+
+        if (recalcularDesdeUnitarios) {
+            const serv = parseFloat(item.nu_servicios) || 0;
+            const uAfec = parseFloat(item.mo_unitario_afec) || 0;
+            const uInaf = parseFloat(item.mo_unitario_inafec) || 0;
+
+            rawTotalAfec = uAfec * factorPax * serv;
+            rawTotalInaf = uInaf * factorPax * serv;
+
+            if (!item.isIgvManual) {
+                rawIgv = rawTotalAfec * 0.18;
+            } else {
+                rawIgv = parseFloat(item.mo_igv) || 0;
+            }
+
+            if (item.fg_otros_pct === 'S') {
+                const pct = parseFloat(item.nu_otros_pct) || 0;
+                rawOtros = (rawTotalAfec * pct) / 100;
+            } else {
+                rawOtros = parseFloat(item.mo_otros) || 0;
+            }
+
+            if (!item.tieneCostosDetallados) {
+                const factorServicio = (parseFloat(item.currentServPct) || 0) / 100;
+                rawServicio = rawTotalAfec * factorServicio;
+            } else {
+                rawServicio = parseFloat(item.mo_servicio) || 0;
+            }
+        } else {
+            // Ítems con Costos Detallados cuando no se cambian las cantidades/unitarios base
+            // (aplicados desde el modal de Costos, ajuste manual de IGV, o cambio de Fee)
+            rawTotalAfec = parseFloat(item.mo_total_afec) || 0;
+            rawTotalInaf = parseFloat(item.mo_total_inafec) || 0;
+            rawIgv = parseFloat(item.mo_igv) || 0;
+            rawOtros = parseFloat(item.mo_otros) || 0;
+            rawServicio = parseFloat(item.mo_servicio) || 0;
+        }
+
+        // Redondeamos los componentes base primero para que Tarifa y Totales
+        // sumen exactamente las cifras mostradas/modificadas (ej. IGV 763.20).
+        const totalAfec = this.round(rawTotalAfec);
+        const totalInaf = this.round(rawTotalInaf);
+        const igv = this.round(rawIgv);
+        const otros = this.round(rawOtros);
+        const servicio = this.round(rawServicio);
+
+        const tarifaTotal = this.round(totalAfec + totalInaf + igv + otros);
+
+        // --- BLOQUE 3: LÓGICA DE FEE ---
+        let rawFee = 0;
+        if (!this.feeAutomaticoEnabled) {
+            rawFee = 0;
+        } else {
+            const nombreGrupo = (bloqueActual?.de_grupo || '').toUpperCase().trim();
+            if (!item.selectedFeeObject && nombreGrupo !== 'BOLETOS') {
+                const feePorDefecto = this.feesList.find(f => f.desc === 'SERVICIOS TERRESTRES Y EN DESTINO (hotel, transfers, etc)');
+                if (feePorDefecto) {
+                    item.selectedFeeObject = feePorDefecto;
+                    item.currentFeePct = 8;
+                }
+            }
+
+            if (item.selectedFeeObject) {
+                const f = item.selectedFeeObject;
+                const valorFactor = parseFloat(f.valor) || 0;
+                rawFee = f.esPorcentaje
+                    ? tarifaTotal * valorFactor
+                    : valorFactor * factorPax * (parseFloat(item.nu_servicios) || 1);
+            }
+        }
+
+        const fee = this.round(rawFee);
+        const igvFee = this.round(fee * 0.18);
+        const totFee = this.round(fee + igvFee);
+
+        // --- BLOQUE 4: TOTAL FINAL Y ASIGNACIÓN AL MODELO ---
+        const totalFinal = item.tp_movimiento !== 'P'
+            ? this.round(tarifaTotal + totFee + servicio)
+            : this.round(parseFloat(item.mo_total) || 0);
+
+        item.mo_total_afec = totalAfec;
+        item.mo_total_inafec = totalInaf;
+        item.mo_igv = igv;
+        item.mo_otros = otros;
+        item.mo_servicio = servicio;
+        item.mo_tarifa_total = tarifaTotal;
+        item.mo_fee = fee;
+        item.mo_igv_fee = igvFee;
+        item.mo_tot_fee = totFee;
+        item.mo_total = totalFinal;
+
+        this.cdr.detectChanges();
     }
 
-    this.cdr.detectChanges();
-  }
-
-  onOtrosInputChange(item: any) {
-    let val = String(item.input_otros_aux || '');
-    if (val.includes('%')) {
-        item.fg_otros_pct = 'S';
-        item.nu_otros_pct = parseFloat(val.replace('%', '')) || 0;
-        item.mo_otros = 0; // Se calcula en el método calcular()
-    } else {
-        item.fg_otros_pct = 'N';
-        item.mo_otros = parseFloat(val) || 0;
-        item.nu_otros_pct = 0;
+    onOtrosInputChange(item: any) {
+        let val = String(item.input_otros_aux || '');
+        if (val.includes('%')) {
+            item.fg_otros_pct = 'S';
+            item.nu_otros_pct = parseFloat(val.replace('%', '')) || 0;
+            item.mo_otros = 0;
+        } else {
+            item.fg_otros_pct = 'N';
+            item.mo_otros = parseFloat(val) || 0;
+            item.nu_otros_pct = 0;
+        }
+        this.onCambioBase(item);
     }
-    this.calcular(item);
-  }
 
   sumarOriginalPool(): number {
     let totalOriginal = 0;
@@ -1278,7 +1631,8 @@ export class EventoGruposComponent implements OnInit {
         mo_tot_fee: 0,
         mo_total: 0,
         tp_movimiento: 'P', 
-        id_item_raiz: itemOrig.id_item_raiz || itemOrig.id_presupuesto_item,
+        id_item_raiz: Number(itemOrig.id_item_raiz) || Number(itemOrig.id_presupuesto_item),
+
         isNew: true,
         selected: true
     };
@@ -1287,12 +1641,12 @@ export class EventoGruposComponent implements OnInit {
     Swal.fire('Disminución detectada', `Se creó una penalidad por ${cantidadDiferencia} pax.`, 'info');
   }
 
-  private round = (v: any): number => {
-    if (v === null || v === undefined || isNaN(v)) return 0;
-    const num = parseFloat(v);
-    if (isNaN(num)) return 0;
-    return Math.round((num + Number.EPSILON) * 100) / 100;
-  };
+    public round = (v: any): number => {
+        if (v === null || v === undefined || isNaN(v)) return 0;
+        const num = parseFloat(v);
+        if (isNaN(num)) return 0;
+        return Number(num.toFixed(2));
+    };
 
   buscarTipo(item: any) {
     if (item.bloqueado) return;
@@ -1338,12 +1692,20 @@ export class EventoGruposComponent implements OnInit {
     }
   }
 
-  seleccionarFee(f: any, item: any) {
-    item.selectedFeeObject = f;
-    item.currentFeePct = f.esPorcentaje ? Math.round(f.valor * 100) : null;
-    item.showFees = false;
-    this.calcular(item);
-  }
+    seleccionarFee(f: any, item: any, bloque?: any) {
+        item.selectedFeeObject = f;
+        item.currentFeePct = f.esPorcentaje ? Math.round(f.valor * 100) : null;
+        if (f.esPorcentaje) {
+            item.mo_fee = this.round(item.mo_tarifa_total * f.valor);
+        } else {
+            item.mo_fee = this.round(f.valor);
+        }
+
+        item.showFees = false;
+        const bloqueActual = bloque || this.poolGrupos.find(g => g.items.includes(item));
+        this.calcular(item, bloqueActual, 'otro');
+        if (bloqueActual) this.marcarCambio(bloqueActual);
+    }
 
   validarSeleccion(item: any, bloque: any) {
     if (!bloque.isSaved && item.selected) {
@@ -1444,27 +1806,64 @@ export class EventoGruposComponent implements OnInit {
   }
 
   seleccionarFecha(fecha: Date, item: any) {
-    if (item.bloqueado) return;
-    if (!item.fe_inicio || (item.fe_inicio && item.fe_fin)) { item.fe_inicio = fecha; item.fe_fin = null; }
-    else { if (fecha < item.fe_inicio) item.fe_inicio = fecha; else { item.fe_fin = fecha; item.showCalendar = false; } }
+    if (item.bloqueado || item.tieneOrdenes || this.esModoLectura()) return;
+
+    if (!item.fe_inicio || (item.fe_inicio && item.fe_fin)) {
+      item.fe_inicio = fecha;
+      item.fe_fin = null;
+    } else {
+      if (fecha < item.fe_inicio) {
+        item.fe_inicio = fecha;
+      } else {
+        item.fe_fin = fecha;
+        item.showCalendar = false;
+      }
+    }
+
+    // Mantener sincronizados los campos que se envían al backend
+    item.fe_detalle_proveedor = this.formatearYMD(item.fe_inicio);
+    item.fe_detallefinal_proveedor = this.formatearYMD(item.fe_fin || item.fe_inicio);
+
     this.formatearRango(item);
+
+    // Marcar el bloque como pendiente de guardar
+    const bloque = this.poolGrupos.find((b: any) => b.items.includes(item));
+    if (bloque) {
+      this.marcarCambio(bloque);
+    } else {
+      this.cdr.detectChanges();
+    }
   }
 
   formatearRango(item: any) {
-    if (!item.fe_inicio) return;
-    const opt: any = { day: 'numeric', month: 'long' };
-    item.fe_rango = !item.fe_fin ? item.fe_inicio.toLocaleDateString('es-ES', opt) : `del ${item.fe_inicio.toLocaleDateString('es-ES', opt)} al ${item.fe_fin.toLocaleDateString('es-ES', opt)}`;
+    if (!item.fe_inicio) {
+      item.fe_rango = '';
+      return;
+    }
+    item.fe_rango = this.generarTextoRango(item.fe_inicio, item.fe_fin);
   }
+
+  
 
   formatearOchoDigitos(valor: string | number): string {
     return valor.toString().padStart(8, '0');
-  } 
+  }
 
   generarTextoRango(inicio: any, fin: any): string {
-    if (!inicio) return '';
-    const f1 = new Date(inicio); const f2 = fin ? new Date(fin) : null;
+    const f1 = this.parsearFechaLocal(inicio);
+    if (!f1) return '';
+    const f2 = this.parsearFechaLocal(fin);
     const opt: any = { day: 'numeric', month: 'long' };
-    return (!f2 || f1.getTime() === f2.getTime()) ? f1.toLocaleDateString('es-ES', opt) : `del ${f1.toLocaleDateString('es-ES', opt)} al ${f2.toLocaleDateString('es-ES', opt)}`;
+
+    const mismoDia =
+      !f2 ||
+      (f1.getFullYear() === f2.getFullYear() &&
+        f1.getMonth() === f2.getMonth() &&
+        f1.getDate() === f2.getDate());
+
+    return mismoDia
+      ? f1.toLocaleDateString('es-ES', opt)
+      : `del ${f1.toLocaleDateString('es-ES', opt)} al ${f2.toLocaleDateString('es-ES', opt)}`;
   }
 
   generarPresupuesto() {
@@ -1488,7 +1887,7 @@ export class EventoGruposComponent implements OnInit {
             mo_igv_fee: it.mo_igv_fee,
             mo_tot_fee: it.mo_tot_fee,
             mo_total: it.mo_total,
-            id_item_raiz: it.id_item_raiz || it.id_presupuesto_item,
+            id_item_raiz: Number(it.id_item_raiz) || Number(it.id_presupuesto_item),
             tp_movimiento: 'O'
         }));
         seleccionados.push(...marked);
@@ -1567,37 +1966,65 @@ export class EventoGruposComponent implements OnInit {
     });
   }
 
-  async generarOpcionCompleta(): Promise<boolean> {
-    if (!this.idPresupuestoActivo) return true;
-    const todosLosItems = this.recolectarTodosLosItems();
+    async generarOpcionCompleta(): Promise<boolean> {
+        // 1. Verificación básica
+        if (!this.idPresupuestoActivo) return true;
 
-    return new Promise((resolve) => {
-        // Guardamos primero los ítems normales y parámetros
-        this.eventosService.guardarPresupuestoCompleto({
-            id_evento: this.idEvento,
-            id_presupuesto: this.idPresupuestoActivo,
-            items: todosLosItems,
-            de_nombre_opcion: this.nombreOpcionInput,
-            parametros: this.variablesGlobales 
-        }).subscribe({
-            next: () => {
-                // SI EL ANTERIOR TIENE ÉXITO, GUARDAMOS LOS PONENTES AUTOMÁTICAMENTE
-                this.eventosService.guardarPonentes(this.idPresupuestoActivo!, this.poolPonentes).subscribe({
-                    next: () => {
-                        this.poolGrupos.forEach(bloque => bloque.isSaved = true);
-                        this.cargarTodo(); // Esto también llamará a cargarPonentes
-                        Swal.fire('Guardado', 'Todo el presupuesto (incluyendo ponentes) ha sido actualizado.', 'success');
-                        resolve(true);
-                    }
-                });
-            },
-            error: () => {
-                Swal.fire('Error', 'No se pudo guardar la información.', 'error');
-                resolve(false);
-            }
+        // 2. Extraer datos necesarios (Items y Usuario logueado)
+        const todosLosItems = this.recolectarTodosLosItems();
+        const usuarioActual = this.authService.usuario; // Obtenemos el usuario del AuthService
+
+        return new Promise((resolve) => {
+            // 3. Preparar el payload con los datos de auditoría
+            const payload = {
+                id_evento: this.idEvento,
+                id_presupuesto: this.idPresupuestoActivo,
+                items: todosLosItems,
+                de_nombre_opcion: this.nombreOpcionInput,
+                parametros: this.variablesGlobales,
+                // Agregamos los 4 campos de identificación del usuario
+                co_cia_u: usuarioActual.co_cia,
+                co_tip_u: usuarioActual.co_tip_maestro,
+                co_maestro_u: usuarioActual.co_maestro,
+                co_solic_u: usuarioActual.co_solicitante
+            };
+
+            // 4. Llamada al servicio para guardar cabecera, items y parámetros
+            this.eventosService.guardarPresupuestoCompleto(payload).subscribe({
+                next: () => {
+                    // 5. Si la primera parte tiene éxito, guardamos los PONENTES
+                    this.eventosService.guardarPonentes(this.idPresupuestoActivo!, this.poolPonentes).subscribe({
+                        next: () => {
+                            // Marcamos los bloques locales como guardados (quitar badge "Pendiente")
+                            this.poolGrupos.forEach(bloque => bloque.isSaved = true);
+                            
+                            // Refrescamos toda la vista para asegurar sincronía con BD
+                            this.cargarTodo(); 
+                            
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Guardado Correctamente',
+                                text: 'El presupuesto, los ponentes y las variables han sido actualizados.',
+                                timer: 2000,
+                                showConfirmButton: false
+                            });
+                            resolve(true);
+                        },
+                        error: (err) => {
+                            console.error("Error al guardar ponentes:", err);
+                            Swal.fire('Error Parcial', 'Se guardó el presupuesto pero hubo un error con los ponentes.', 'warning');
+                            resolve(false);
+                        }
+                    });
+                },
+                error: (err) => {
+                    console.error("Error crítico al guardar presupuesto:", err);
+                    Swal.fire('Error', 'No se pudo guardar la información en el servidor.', 'error');
+                    resolve(false);
+                }
+            });
         });
-    });
-  }
+    }
 
   eliminarOpcionEspecifica(op: any) {
     Swal.fire({
@@ -1756,50 +2183,117 @@ export class EventoGruposComponent implements OnInit {
   }
 
   abrirModalOrden() {
-    const seleccionados = [];
+    const seleccionados: any[] = [];
+    const idsRaicesSet = new Set<number>();
+
+    // 1. Recopilar ítems marcados con checkbox que tengan saldo por agregar o sean penalidades
     this.poolGrupos.forEach(g => {
         g.items.filter((i: any) => i.selected).forEach((it: any) => {
             if (it.nu_pax_agregar > 0 || it.tp_movimiento === 'P') {
                 seleccionados.push(it);
+                const r = Number(it.id_item_raiz) || Number(it.id_presupuesto_item);
+                if (r) {
+                    idsRaicesSet.add(r);
+                }
             }
         });
     });
 
+    // 2. Validación: Debe existir al menos un ítem seleccionado
     if (seleccionados.length === 0) {
         Swal.fire('Atención', 'No hay registros con cantidad en "Agr." para procesar.', 'warning');
         return;
     }
 
-    Swal.fire({ title: 'Cargando correlativos...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    // 3. Reiniciar contenedores de documentos
+    this.documentosDeItemsSeleccionados = [];
+    this.cargandoDocumentosOrden = true;
+
+    Swal.fire({ 
+        title: 'Cargando datos de la orden...', 
+        allowOutsideClick: false, 
+        didOpen: () => Swal.showLoading() 
+    });
+
+    const idsRaicesArray = Array.from(idsRaicesSet);
+
+    // 4. Preparar peticiones concurrentes (Correlativos + Documentos de cada ítem)
+    const peticionesDoc = idsRaicesArray.map(idR => this.eventosService.getItemDocuments(idR));
+
+    // Si no hay ítems con idRaiz o no hay peticiones de docs, usamos un arreglo vacío por defecto
+    const docsObservable = peticionesDoc.length > 0 ? forkJoin(peticionesDoc) : null;
 
     this.eventosService.getCorrelativosSugeridos().subscribe({
         next: (res) => {
-            Swal.close();
-            
-            // Mantenemos el correlativo para la Orden de Pago
+            // Asignación de correlativos y fechas iniciales
             this.formOrden.orden_pago = this.formatearOchoDigitos(res.orden + 1);
-            
-            // CORRECCIÓN: Asignamos el invoice del evento en lugar del correlativo sugerido
             this.formOrden.factura = this.evento?.de_invoice || '';
-            
             this.formOrden.fecha = new Date().toISOString().split('T')[0];
             this.warningOrden = '';
             this.warningFactura = '';
-            this.isModalOrdenOpen = true;
 
-            // Opcional: Si quieres que valide duplicados automáticamente al cargar el invoice
+            // Validar duplicado si ya cuenta con factura/invoice
             if (this.formOrden.factura) {
                 this.verificarDuplicado('FACTURA');
             }
 
-            this.cdr.detectChanges(); 
+            // 5. Cargar los documentos de los ítems seleccionados
+            if (docsObservable) {
+                docsObservable.subscribe({
+                    next: (resultados: any[][]) => {
+                        const docsTotales: any[] = [];
+                        const nombresUnicos = new Set<string>();
+
+                        resultados.forEach((listaDocs, index) => {
+                            const idR = idsRaicesArray[index];
+                            const itemMatch = seleccionados.find(s => (s.id_item_raiz || s.id_presupuesto_item) === idR);
+                            const etiquetaServicio = itemMatch ? (itemMatch.de_serv || 'SERVICIO') : 'SERVICIO';
+
+                            if (listaDocs && listaDocs.length > 0) {
+                                listaDocs.forEach(d => {
+                                    const nombreArchivo = d.name || d.nombre_archivo;
+                                    // Evitamos mostrar el mismo archivo duplicado en la lista
+                                    const claveUnica = `${idR}_${nombreArchivo}`;
+                                    if (!nombresUnicos.has(claveUnica)) {
+                                        nombresUnicos.add(claveUnica);
+                                        docsTotales.push({
+                                            ...d,
+                                            name: nombreArchivo,
+                                            origen_servicio: etiquetaServicio,
+                                            id_item_raiz: idR
+                                        });
+                                    }
+                                });
+                            }
+                        });
+
+                        this.documentosDeItemsSeleccionados = docsTotales;
+                        this.cargandoDocumentosOrden = false;
+                        Swal.close();
+                        this.isModalOrdenOpen = true;
+                        this.cdr.detectChanges();
+                    },
+                    error: (errDocs) => {
+                        console.error("⚠️ Error consultando documentos de los ítems:", errDocs);
+                        this.cargandoDocumentosOrden = false;
+                        Swal.close();
+                        this.isModalOrdenOpen = true;
+                        this.cdr.detectChanges();
+                    }
+                });
+            } else {
+                this.cargandoDocumentosOrden = false;
+                Swal.close();
+                this.isModalOrdenOpen = true;
+                this.cdr.detectChanges();
+            }
         },
         error: (err) => {
             Swal.close();
-            console.error(err);
-            
-            // En caso de error, al menos intentamos precargar el invoice si existe
+            console.error("❌ Error al obtener correlativos sugeridos:", err);
             this.formOrden.factura = this.evento?.de_invoice || '';
+            this.formOrden.fecha = new Date().toISOString().split('T')[0];
+            this.cargandoDocumentosOrden = false;
             this.isModalOrdenOpen = true;
             this.cdr.detectChanges();
         }
@@ -1832,121 +2326,239 @@ export class EventoGruposComponent implements OnInit {
     });
   }
 
-  generarOrdenFinal() {
-    if (!this.formOrden.orden_pago || !this.formOrden.fecha || !this.formOrden.factura) {
-        Swal.fire('Error', 'Debe ingresar el N° de Orden, la Factura y la Fecha.', 'error');
-        return;
-    }
-    const facturaFormateada = this.formOrden.factura.toString().padStart(8, '0');
-    this.formOrden.factura = facturaFormateada;
-    Swal.fire({ title: 'Validando correlativos...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-    forkJoin({
-        checkOrden: this.eventosService.validarDuplicado('ORDEN', this.formOrden.orden_pago),
-        checkFactura: this.eventosService.validarDuplicado('FACTURA', facturaFormateada)
-    }).subscribe({
-        next: (res) => {
-            if (res.checkOrden.existe || res.checkFactura.existe) {
-                let msg = '';
-                if (res.checkOrden.existe) {
-                    msg += `El N° de Orden ${this.formOrden.orden_pago} ya existe. `;
-                    this.warningOrden = 'Número de orden ya registrado.';
+    generarOrdenFinal() {
+        // 1. Validaciones iniciales: Solo Fecha y Orden de Pago son obligatorios ahora
+        if (!this.formOrden.orden_pago || !this.formOrden.fecha) {
+            Swal.fire('Error', 'Debe ingresar al menos la Fecha de la orden.', 'error');
+            return;
+        }
+
+        // El Invoice es opcional, lo formateamos solo si existe
+        const facturaFormateada = this.formOrden.factura 
+            ? this.formOrden.factura.toString().padStart(8, '0') 
+            : '';
+        this.formOrden.factura = facturaFormateada;
+
+        Swal.fire({ title: 'Validando datos...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+        // 2. Verificación de duplicados dinámica (Solo valida Invoice si se ingresó uno)
+        const validaciones: any = {
+            checkOrden: this.eventosService.validarDuplicado('ORDEN', this.formOrden.orden_pago)
+        };
+        if (facturaFormateada) {
+            validaciones.checkFactura = this.eventosService.validarDuplicado('FACTURA', facturaFormateada);
+        }
+
+        forkJoin(validaciones).subscribe({
+            next: (res: any) => {
+                if (res.checkOrden.existe || (res.checkFactura && res.checkFactura.existe)) {
+                    let msg = '';
+                    if (res.checkOrden.existe) {
+                        msg += `El N° de Orden ${this.formOrden.orden_pago} ya existe. `;
+                        this.warningOrden = 'Número de orden ya registrado.';
+                    }
+                    if (res.checkFactura && res.checkFactura.existe) {
+                        msg += `El N° de Factura ${facturaFormateada} ya existe. `;
+                        this.warningFactura = 'Número de factura ya registrado.';
+                    }
+                    Swal.fire('Correlativo Duplicado', msg + 'Por favor verifique los datos.', 'warning');
+                    return;
                 }
-                if (res.checkFactura.existe) {
-                    msg += `El N° de Factura ${facturaFormateada} ya existe. `;
-                    this.warningFactura = 'Número de factura ya registrado.';
-                }
-                
-                Swal.fire('Correlativo Duplicado', msg + 'Por favor verifique los números resaltados en rojo.', 'warning');
-                return;
-            }
-            const itemsDelta: any[] = [];
-            this.poolGrupos.forEach(bloque => {
-                bloque.items.filter((i: any) => i.selected).forEach((it: any) => {
-                    const cantidadIncremento = parseFloat(it.nu_pax_agregar) || 0;
-                    if (cantidadIncremento > 0 || it.tp_movimiento === 'P') {
-                        const s = parseFloat(it.nu_servicios) || 1;
-                        const afec = this.round((parseFloat(it.mo_unitario_afec) || 0) * cantidadIncremento * s);
-                        const inaf = this.round((parseFloat(it.mo_unitario_inafec) || 0) * cantidadIncremento * s);
-                        const igvS = this.round(afec * 0.18);
-                        const tar = this.round(afec + inaf + igvS);
-                        let fee = 0;
-                        if (it.selectedFeeObject) {
-                            const f = it.selectedFeeObject;
-                            fee = f.esPorcentaje 
-                                ? this.round(tar * f.valor) 
-                                : this.round(f.valor * cantidadIncremento * s);
-                        } else {
-                            const totalActualProyectado = parseFloat(it.nu_pax_total) || 1;
-                            const feeUnitarioBase = (parseFloat(it.mo_fee) || 0) / totalActualProyectado;
-                            fee = this.round(feeUnitarioBase * cantidadIncremento);
+
+                // 3. Recopilación y Cálculo Proporcional de Items (Lógica de Negocio Original)
+                const itemsDelta: any[] = [];
+                this.poolGrupos.forEach(bloque => {
+                    bloque.items.filter((i: any) => i.selected).forEach((it: any) => {
+                        const cantidadIncremento = parseFloat(it.nu_pax_agregar) || 0;
+                        if (cantidadIncremento > 0 || it.tp_movimiento === 'P') {
+                            const s = parseFloat(it.nu_servicios) || 1;
+                            const paxTotalesOriginales = parseFloat(it.nu_pax_total) || 1;
+                            const ratio = it.tp_movimiento === 'P' ? 1 : (cantidadIncremento / paxTotalesOriginales);
+                            
+                            const afec = this.round((parseFloat(it.mo_unitario_afec) || 0) * cantidadIncremento * s);
+                            const inaf = this.round((parseFloat(it.mo_unitario_inafec) || 0) * cantidadIncremento * s);
+                            const igvS = it.isIgvManual
+                                ? this.round((parseFloat(it.mo_igv) || 0) * ratio)
+                                : this.round(afec * 0.18);
+                            const otrosProporcional = this.round((parseFloat(it.mo_otros) || 0) * ratio);
+                            const servicioProporcional = this.round((parseFloat(it.mo_servicio) || 0) * ratio);
+                            
+                            const tar = this.round(afec + inaf + igvS + otrosProporcional);
+
+                            let fee = 0;
+                            if (it.selectedFeeObject) {
+                                const f = it.selectedFeeObject;
+                                fee = f.esPorcentaje ? this.round(tar * f.valor) : this.round(f.valor * cantidadIncremento * s);
+                            } else {
+                                const feeBaseExistente = parseFloat(it.mo_fee) || 0;
+                                fee = this.round((feeBaseExistente / paxTotalesOriginales) * cantidadIncremento);
+                            }
+
+                            const igvFee = this.round(fee * 0.18);
+                            const totFee = this.round(fee + igvFee);
+
+                            itemsDelta.push({
+                                ...it,
+                                nu_personas: cantidadIncremento, 
+                                id_item_raiz: Number(it.id_item_raiz) || Number(it.id_presupuesto_item),
+                                mo_total_afec: afec,
+                                mo_total_inafec: inaf,
+                                mo_igv: igvS,
+                                mo_otros: otrosProporcional,
+                                mo_servicio: servicioProporcional,
+                                mo_tarifa_total: tar,
+                                mo_fee: fee,
+                                mo_igv_fee: igvFee,
+                                mo_tot_fee: totFee,
+                                mo_total: this.round(tar + totFee + servicioProporcional),
+                                tp_movimiento: it.tp_movimiento || 'O'
+                            });
                         }
-                        const igvFee = this.round(fee * 0.18);
-                        const totFee = this.round(fee + igvFee);
-                        itemsDelta.push({
-                            ...it,
-                            nu_personas: cantidadIncremento, 
-                            id_item_raiz: it.id_item_raiz || it.id_presupuesto_item,
-                            mo_total_afec: afec,
-                            mo_total_inafec: inaf,
-                            mo_igv: igvS,
-                            mo_tarifa_total: tar,
-                            mo_fee: fee,
-                            mo_igv_fee: igvFee,
-                            mo_tot_fee: totFee,
-                            mo_total: this.round(tar + totFee),
-                            tp_movimiento: it.tp_movimiento || 'O'
-                        });
+                    });
+                });
+
+                // 4. Agregar Ponentes Seleccionados (Lógica Original)
+                this.poolPonentes.filter(p => p.selected).forEach(p => {
+                    itemsDelta.push({
+                        de_serv: 'PONENCIA: ' + p.de_nombre,
+                        de_proveedor: 'PONENTE DOC: ' + p.nu_documento,
+                        nu_personas: p.nu_personas,
+                        nu_servicios: p.nu_serv_dias,
+                        mo_total_afec: p.mo_retenciones,
+                        mo_total_inafec: 0,
+                        mo_igv: p.mo_igv_refacturacion,
+                        mo_otros: 0,
+                        mo_servicio: 0,
+                        mo_total: p.mo_total,
+                        tp_movimiento: 'O',
+                        id_item_raiz: 999000 + (Math.floor(Math.random() * 1000))
+                    });
+                });
+
+                if (itemsDelta.length === 0) {
+                    Swal.fire('Atención', 'No hay registros seleccionados para procesar.', 'warning');
+                    return;
+                }
+
+                // 5. Preparación de datos de Usuario (Auditoría) y envío
+                const user = this.authService.usuario;
+                Swal.fire({ title: 'Generando Orden de Pago...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+                const payload = { 
+                    id_evento: this.idEvento, 
+                    items: itemsDelta, 
+                    co_cia_u: user.co_cia,
+                    co_tip_u: user.co_tip_maestro,
+                    co_maestro_u: user.co_maestro,
+                    co_solic_u: user.co_solicitante,
+                    metadata: {
+                        orden_pago: this.formatearOchoDigitos(this.formOrden.orden_pago),
+                        fecha: this.formOrden.fecha,
+                        factura: this.formOrden.factura, 
+                        orden_cliente: this.formOrden.orden_cliente,
+                        observaciones: this.formOrden.observaciones || ''
+                    }
+                };
+
+                // 6. Ejecución del Guardado y Subida de Adjuntos
+                this.eventosService.generarOrdenPago(payload).subscribe({
+                    next: (res: any) => {
+                        const newIdPresupuesto = res.id_presupuesto;
+
+                        // --- NUEVA LÓGICA: SUBIR MÚLTIPLES ARCHIVOS ---
+                        if (this.formOrden.archivos && this.formOrden.archivos.length > 0) {
+                            // Creamos un array de peticiones de subida
+                            const peticionesSubida = this.formOrden.archivos.map(file => {
+                                const formData = new FormData();
+                                formData.append('documento', file);
+                                return this.eventosService.uploadOrdenDocumento(formData, newIdPresupuesto, this.idEvento);
+                            });
+
+                            // Ejecutamos todas las subidas en paralelo y esperamos a que terminen
+                            forkJoin(peticionesSubida).subscribe({
+                                next: () => {
+                                    this.finalizarProcesoExitoso();
+                                },
+                                error: (err) => {
+                                    console.error("Error en subida de adjuntos:", err);
+                                    Swal.fire('Orden generada', 'La orden se creó pero hubo errores al subir los documentos.', 'warning');
+                                    this.finalizarProcesoExitoso();
+                                }
+                            });
+                        } else {
+                            this.finalizarProcesoExitoso();
+                        }
+                    },
+                    error: (err) => {
+                        console.error(err);
+                        Swal.fire('Error', 'Hubo un problema al comunicar con el servidor: ' + err.message, 'error');
                     }
                 });
-            });
-            this.poolPonentes.filter(p => p.selected).forEach(p => {
-                itemsDelta.push({
-                    de_serv: 'PONENCIA: ' + p.de_nombre,
-                    de_proveedor: 'PONENTE DOC: ' + p.nu_documento,
-                    nu_personas: p.nu_personas,
-                    nu_servicios: p.nu_serv_dias,
-                    mo_total_afec: p.mo_retenciones,
-                    mo_total_inafec: 0,
-                    mo_igv: p.mo_igv_refacturacion,
-                    mo_total: p.mo_total,
-                    tp_movimiento: 'O',
-                    id_item_raiz: 999000 + (Math.floor(Math.random() * 1000))
-                });
-            });
-            if (itemsDelta.length === 0) {
-                Swal.fire('Atención', 'No hay registros con cantidad en "Agr." para procesar.', 'warning');
-                return;
+            },
+            error: (err) => {
+                Swal.fire('Error', 'No se pudo conectar con el servidor para validar los datos.', 'error');
             }
-            Swal.fire({ title: 'Generando Orden...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            this.eventosService.generarOrdenPago({ 
-                id_evento: this.idEvento, 
-                items: itemsDelta, 
-                metadata: {
-                    orden_pago: this.formatearOchoDigitos(this.formOrden.orden_pago),
-                    fecha: this.formOrden.fecha,
-                    factura: this.formatearOchoDigitos(this.formOrden.factura),
-                    observaciones: this.formOrden.observaciones || ''
+        });
+    }
+
+    private finalizarProcesoExitoso() {
+        this.isModalOrdenOpen = false;
+        // Resetear el formulario de la orden
+        this.formOrden = { 
+            orden_pago: '', 
+            fecha: '', 
+            factura: '', 
+            orden_cliente: '', 
+            observaciones: '',
+            archivos: [],
+            nombreArchivo: ''
+        };
+        this.warningOrden = '';
+        this.warningFactura = '';
+        this.cargarTodo(); 
+        Swal.fire({
+            icon: 'success',
+            title: '¡Éxito!',
+            text: 'La orden de pago ha sido generada correctamente.',
+            timer: 2000,
+            showConfirmButton: false
+        });
+    }
+
+    procesarArchivos(files: FileList | File[]) {
+        const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
+        
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const fileExtension = file.name.split('.').pop()?.toLowerCase();
+            
+            if (fileExtension && allowedExtensions.includes(fileExtension)) {
+                // Evitar duplicados por nombre y tamaño
+                const existe = this.formOrden.archivos.some(f => f.name === file.name && f.size === file.size);
+                if (!existe) {
+                    this.formOrden.archivos.push(file);
                 }
-            }).subscribe({
-                next: () => {
-                    this.isModalOrdenOpen = false;
-                    this.formOrden = { orden_pago: '', fecha: '', factura: '', observaciones: '' };
-                    this.warningOrden = '';
-                    this.warningFactura = '';
-                    this.cargarTodo(); 
-                    Swal.fire('¡Éxito!', 'La orden de pago ha sido generada correctamente.', 'success');
-                },
-                error: (err) => {
-                    console.error(err);
-                    Swal.fire('Error', 'Hubo un problema al comunicar con el servidor: ' + err.message, 'error');
-                }
-            });
-        },
-        error: (err) => {
-            Swal.fire('Error', 'No se pudo conectar con el servidor para validar los datos.', 'error');
+            } else {
+                this.mostrarToast(`Archivo "${file.name}" no permitido (Solo PDF, JPG, PNG)`, 'warning');
+            }
         }
-    });
-  }
+        this.cdr.detectChanges();
+    }
+
+    onArchivoSeleccionado(event: any) {
+        const files = event.target.files;
+        if (files && files.length > 0) {
+            for (let i = 0; i < files.length; i++) {
+                this.procesarArchivoSeleccionado(files[i]);
+            }
+            event.target.value = ''; 
+        }
+    }
+
+    quitarArchivo(index: number) {
+        this.formOrden.archivos.splice(index, 1);
+        this.cdr.detectChanges();
+    }
 
   esUnaOrdenActual(): boolean {
     const op = this.opcionesPresupuesto.find(o => o.id_presupuesto === this.idPresupuestoActivo);
@@ -2026,7 +2638,8 @@ export class EventoGruposComponent implements OnInit {
         };
 
         // 3. GENERAR EL BUFFER DEL EXCEL (Detecta si es formato Servicio o Estándar automáticamente)
-        const workbook = await this.crearLibroExcelOficial(dataParaExcel);
+        //const workbook = await this.crearLibroExcelOficial(dataParaExcel);
+        const workbook = await this.crearLibroExcelOficial(dataParaExcel, false);
         const buffer = await workbook.xlsx.writeBuffer();
         
         // Convertir a Base64
@@ -2039,7 +2652,8 @@ export class EventoGruposComponent implements OnInit {
             emailDestino: this.emailDestinatario,
             nombreArchivo: `Presupuesto_${this.evento.de_nombre_evento}_${opActual?.de_nombre_opcion}.xlsx`.replace(/ /g, '_'),
             base64File: base64File,
-            nombreEvento: `[OPCIÓN] ${this.evento.de_nombre_evento} - ${opActual?.de_nombre_opcion}`
+            //nombreEvento: `${this.evento.de_nombre_evento} - ${opActual?.de_nombre_opcion}`
+            nombreEvento: `${this.evento.de_nombre_evento}`
         }).subscribe({
             next: () => {
                 Swal.fire('¡Enviado!', `La opción "${opActual?.de_nombre_opcion}" ha sido enviada a ${this.emailDestinatario}`, 'success');
@@ -2053,7 +2667,7 @@ export class EventoGruposComponent implements OnInit {
     }
   }
 
-  private async crearLibroExcelOficial(presu: any): Promise<ExcelJS.Workbook> {
+  /*private async crearLibroExcelOficial(presu: any): Promise<ExcelJS.Workbook> {
     const items = presu.detallePresupuesto || [];
     const sumaTotalFee = items.reduce((acc: number, it: any) => acc + (parseFloat(it.mo_tot_fee) || 0), 0);
     const sumaTotalServicio = items.reduce((acc: number, it: any) => acc + (parseFloat(it.mo_servicio) || 0), 0);
@@ -2062,339 +2676,634 @@ export class EventoGruposComponent implements OnInit {
     } else {
         return this.generarExcelFormatoEstandar(presu);
     }
-  }
+  }*/
+    private async crearLibroExcelOficial(presu: any, esParaEmail: boolean = false): Promise<ExcelJS.Workbook> {
+        const items = presu.detallePresupuesto || [];
+        const sumaTotalFee = items.reduce((acc: number, it: any) => acc + (parseFloat(it.mo_tot_fee) || 0), 0);
+        const sumaTotalServicio = items.reduce((acc: number, it: any) => acc + (parseFloat(it.mo_servicio) || 0), 0);
+        
+        if (sumaTotalFee === 0 && sumaTotalServicio > 0) {
+            return this.generarExcelFormatoServicio(presu, esParaEmail);
+        } else {
+            return this.generarExcelFormatoEstandar(presu, esParaEmail);
+        }
+    }
 
-  private async generarExcelFormatoEstandar(presu: any): Promise<ExcelJS.Workbook> {
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Reporte');
-    
-    // DEFINICIÓN DE ESTILOS (Blindados para TS)
-    const borderThin = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } } as ExcelJS.Borders;
-    const styleCenter = { vertical: 'middle', horizontal: 'center', wrapText: true } as ExcelJS.Alignment;
-    const styleRight = { vertical: 'middle', horizontal: 'right' } as ExcelJS.Alignment;
-    
-    const fillDarkBlue = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF001d3d' } } as ExcelJS.Fill;
-    const fillGrey = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8F9FA' } } as ExcelJS.Fill;
-    const fillHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDE0FE' } } as ExcelJS.Fill;
-    const fillCianTotal = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF48CAE4' } } as ExcelJS.Fill;
+    private async generarExcelFormatoEstandar(presu: any, esParaEmail: boolean = false): Promise<ExcelJS.Workbook> {
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Reporte');
+        
+        const borderThin = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } } as ExcelJS.Borders;
+        const styleCenter = { vertical: 'middle', horizontal: 'center', wrapText: true } as ExcelJS.Alignment;
+        const styleRight = { vertical: 'middle', horizontal: 'right' } as ExcelJS.Alignment;
+        
+        const fillDarkBlue = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF001d3d' } } as ExcelJS.Fill;
+        const fillGrey = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8F9FA' } } as ExcelJS.Fill;
+        
+        // COLORES SOLICITADOS RGB
+        const fillCelesteHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDE0FE' } } as ExcelJS.Fill; // 189, 224, 254
+        const fillNetos = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFA2D668' } } as ExcelJS.Fill;        // 162, 214, 104
+        const fillServicioArea = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFABF8F' } } as ExcelJS.Fill; // 250, 191, 143
+        const fillTotalCell = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF48CAE4' } } as ExcelJS.Fill;    // 72, 202, 228
+        const fillTotalesGris = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } } as ExcelJS.Fill;  // 217, 217, 217
 
-    worksheet.columns = [
-        { width: 18 }, { width: 8 }, { width: 8 }, { width: 45 }, { width: 5 }, // A-E
-        { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, // F-J
-        { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 15 }  // K-O
-    ];
+        worksheet.columns = [
+            { width: 18 }, { width: 15 }, { width: 15 }, { width: 45 }, // A-D
+            { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, // E-K (VALORES NETOS)
+            { width: 12 }, { width: 12 }, { width: 12 }, // L-N (VALOR DEL SERVICIO)
+            { width: 15 } // O (TOTAL)
+        ];
 
-    // 1. TÍTULO PRINCIPAL
-    worksheet.mergeCells('A1:O1');
-    const tCell = worksheet.getCell('A1');
-    tCell.value = presu.titulo;
-    tCell.fill = fillDarkBlue; tCell.font = { color: { argb: 'FFFFFFFF' }, bold: true, size: 14 };
-    tCell.alignment = styleCenter;
+        // 1. TÍTULO PRINCIPAL
+        worksheet.mergeCells('A1:O1');
+        const tCell = worksheet.getCell('A1');
+        tCell.value = presu.titulo;
+        tCell.fill = fillDarkBlue; tCell.font = { color: { argb: 'FFFFFFFF' }, bold: true, size: 14 };
+        tCell.alignment = styleCenter;
 
-    // 2. FICHA DE DATOS
-    const fichaData = [
-        { l1: 'Cliente:', v1: this.evento.de_maestro_cl || this.evento.co_cliente, l2: 'Proveedor:', v2: this.evento.de_proveedor },
-        { l1: 'Pax:', v1: this.evento.nu_pax, l2: 'Evento:', v2: this.evento.de_nombre_evento },
-        { l1: 'Invoice:', v1: this.evento.de_invoice || '-', l2: 'Fecha Reporte:', v2: new Date().toLocaleDateString() }
-    ];
-    fichaData.forEach((f, i) => {
-        const rowIdx = i + 2;
-        const row = worksheet.getRow(rowIdx);
-        row.getCell(1).value = f.l1; row.getCell(2).value = f.v1;
-        row.getCell(10).value = f.l2; row.getCell(12).value = f.v2; 
-        worksheet.mergeCells(`B${rowIdx}:I${rowIdx}`);
-        worksheet.mergeCells(`L${rowIdx}:O${rowIdx}`);
-        row.eachCell((c: any) => { 
-            c.border = borderThin; c.font = { size: 9 }; 
-            if(c.address.includes('A') || c.address.includes('J')) { c.fill = fillGrey; c.font = { bold: true }; } 
+        // 2. FICHA DE DATOS
+        const fichaData = [
+            { l1: 'Cliente:', v1: this.evento.de_maestro_cl || this.evento.co_cliente, l2: 'Proveedor:', v2: this.evento.de_proveedor },
+            { l1: 'Número de Pax:', v1: this.evento.nu_pax, l2: 'Evento:', v2: this.evento.de_nombre_evento },
+            { l1: 'Invoice:', v1: this.evento.de_invoice || '-', l2: 'Fecha Reporte:', v2: new Date().toLocaleDateString() }
+        ];
+        fichaData.forEach((f, i) => {
+            const rowIdx = i + 2;
+            const row = worksheet.getRow(rowIdx);
+            row.getCell(1).value = f.l1; 
+            row.getCell(2).value = f.v1; 
+            row.getCell(10).value = f.l2; 
+            row.getCell(11).value = f.v2; 
+            worksheet.mergeCells(`B${rowIdx}:I${rowIdx}`);
+            worksheet.mergeCells(`K${rowIdx}:O${rowIdx}`);
+            row.eachCell((c: any) => { 
+                c.border = borderThin; c.font = { size: 9 }; 
+                if(c.address.includes('A') || c.address.includes('J')) { c.fill = fillGrey; c.font = { bold: true }; } 
+            });
         });
-    });
 
-    // 3. CABECERA DE TABLA (FILAS 7 Y 8)
-    worksheet.addRow([]);
-    const r7 = worksheet.getRow(7);
-    ['Tipo', 'Pax', 'Serv', 'Detalle Consolidado / Fechas', ''].forEach((h, i) => { r7.getCell(i+1).value = h; });
-    worksheet.mergeCells('A7:A8'); worksheet.mergeCells('B7:B8'); worksheet.mergeCells('C7:C8'); worksheet.mergeCells('D7:E8'); 
-    worksheet.mergeCells('F7:K7'); r7.getCell(6).value = 'VALORES NETOS';
-    worksheet.mergeCells('L7:N7'); r7.getCell(12).value = 'VALOR DEL SERVICIO';
-    worksheet.mergeCells('O7:O8'); r7.getCell(15).value = 'TOTAL';
+        // 3. CABECERA DE TABLA
+        worksheet.addRow([]);
+        const r7 = worksheet.getRow(7);
+        ['Tipo', 'Número de Pax', 'Número de Servicios', 'Detalle del Servicio / Fechas'].forEach((h, i) => { 
+            const cell = r7.getCell(i+1);
+            cell.value = h;
+            cell.fill = fillCelesteHeader;
+        });
+        worksheet.mergeCells('A7:A8'); worksheet.mergeCells('B7:B8'); worksheet.mergeCells('C7:C8'); worksheet.mergeCells('D7:D8'); 
+        
+        // VALORES NETOS (E a K)
+        worksheet.mergeCells('E7:K7'); 
+        const cellNetosH = r7.getCell(5);
+        cellNetosH.value = 'VALORES NETOS';
+        cellNetosH.fill = fillNetos;
 
-    const r8 = worksheet.getRow(8);
-    const subL = { 6: 'U. Neto Afec.', 7: 'T. Neto Afec.', 8: 'U. Neto Inaf.', 9: 'T. Neto Inaf.', 10: 'IGV 18%', 11: 'Tarifa Total', 12: 'FEE Base', 13: 'IGV Fee', 14: 'Total Fee' };
-    Object.entries(subL).forEach(([c, v]) => { r8.getCell(Number(c)).value = v; });
-    [7, 8].forEach(n => worksheet.getRow(n).eachCell((c: any) => { 
-        c.border = borderThin; c.alignment = styleCenter; c.font = { bold: true, size: 8.5 }; c.fill = fillHeader; 
-    }));
+        // VALOR DEL SERVICIO (L a N)
+        worksheet.mergeCells('L7:N7'); 
+        const cellServH = r7.getCell(12);
+        cellServH.value = 'VALOR DEL SERVICIO';
+        cellServH.fill = fillServicioArea;
 
-    // 4. DATOS Y AGRUPACIÓN
-    const items = presu.detallePresupuesto || [];
-    const categorias = Array.from(new Set(items.map((it:any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}`)));
+        // TOTAL (O)
+        worksheet.mergeCells('O7:O8'); 
+        const cellTotalH = r7.getCell(15);
+        cellTotalH.value = 'TOTAL';
+        cellTotalH.fill = fillTotalCell;
 
-    let gAfec = 0, gInaf = 0, gIgv = 0, gTotal = 0, gFeeBase = 0;
+        const r8 = worksheet.getRow(8);
+        const subL = { 
+            5: 'U. Neto Afec.', 6: 'T. Neto Afec.', 7: 'U. Neto Inaf.', 8: 'T. Neto Inaf.', 9: 'IGV 18%', 
+            10: 'Otros', // POSICIÓN CORREGIDA: Columna J (Índice 10)
+            11: 'Tarifa Total', 
+            12: 'FEE Base', 13: 'IGV Fee', 14: 'Total Fee' 
+        };
+        Object.entries(subL).forEach(([c, v]) => { 
+            const cell = r8.getCell(Number(c));
+            cell.value = v;
+            if (Number(c) <= 11) cell.fill = fillNetos;
+            else cell.fill = fillServicioArea;
+        });
 
-    categorias.forEach(cat => {
-        const itemsGrupo = items.filter((it:any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}` === cat);
-        const gRow = worksheet.addRow([cat]);
-        worksheet.mergeCells(`A${gRow.number}:O${gRow.number}`);
-        gRow.getCell(1).font = { bold: true }; gRow.getCell(1).fill = fillGrey; gRow.getCell(1).border = borderThin;
+        [7, 8].forEach(n => worksheet.getRow(n).eachCell((c: any) => { 
+            c.border = borderThin; c.alignment = styleCenter; c.font = { bold: true, size: 8.5 }; 
+        }));
 
-        let sAfec = 0, sInaf = 0, sIgv = 0, sTarifa = 0, sFeeBase = 0, sFeeIgv = 0, sFeeTot = 0, sTotal = 0;
+        // 4. DATOS Y ACUMULADORES
+        const items = presu.detallePresupuesto || [];
+        let gAfec = 0, gInaf = 0, gIgv = 0, gTarifa = 0, gFeeBase = 0, gFeeIgv = 0, gOtros = 0, gFeeTot = 0, gTotal = 0;
 
-        itemsGrupo.forEach((it: any) => {
-            let detalleTexto = it.de_proveedor || '';
-            const nombreG = it.origen_opcion ? it.origen_opcion.split(' - ')[0] : 'N/A';
-            const statusOP = it.flagOrden || 'NO';
-            // En consolidado u órdenes, mostramos el origen y el estado
-            if (presu.esConsolidado) {
-                detalleTexto = `[${nombreG}] ${detalleTexto} | ÓRDEN: ${statusOP}`;
-            }
+        const imprimirFila = (it: any) => {
+            let detalleBase = it.de_proveedor || '';
+            let rangoFecha = it.fe_rango || this.generarTextoRango(it.fe_detalle_proveedor, it.fe_detallefinal_proveedor);
+            let detalleCombinado = rangoFecha ? `${detalleBase}\n${rangoFecha}` : detalleBase;
 
             const row = worksheet.addRow([
-                it.de_serv, it.nu_personas, it.nu_servicios, detalleTexto, '', 
-                it.mo_unitario_afec, it.mo_total_afec, it.mo_unitario_inafec, it.mo_total_inafec, it.mo_igv, it.mo_tarifa_total,
+                it.de_serv, it.nu_personas, it.nu_servicios, detalleCombinado, 
+                it.mo_unitario_afec, it.mo_total_afec, it.mo_unitario_inafec, it.mo_total_inafec, it.mo_igv, 
+                it.mo_otros || 0,
+                it.mo_tarifa_total,
                 it.mo_fee, it.mo_igv_fee, it.mo_tot_fee, it.mo_total
             ]);
-            worksheet.mergeCells(`D${row.number}:E${row.number}`);
-            row.eachCell((c: any, n) => { c.border = borderThin; if(n>=6) { c.numFmt = '#,##0.00'; c.alignment = styleRight; } });
 
-            sAfec += Number(it.mo_total_afec) || 0;
-            sInaf += Number(it.mo_total_inafec) || 0;
-            sIgv += Number(it.mo_igv) || 0;
-            sTarifa += Number(it.mo_tarifa_total) || 0;
-            sFeeBase += Number(it.mo_fee) || 0;
-            sFeeIgv += Number(it.mo_igv_fee) || 0;
-            sFeeTot += Number(it.mo_tot_fee) || 0;
-            sTotal += Number(it.mo_total) || 0;
-        });
-
-        // FILA DE SUB-TOTAL
-        const subRow = worksheet.addRow(['', '', '', `SUB-TOTAL ${cat}`, '', '', sAfec, '', sInaf, sIgv, sTarifa, sFeeBase, sFeeIgv, sFeeTot, sTotal]);
-        worksheet.mergeCells(`A${subRow.number}:C${subRow.number}`);
-        subRow.eachCell((c: any, n) => {
-            c.font = { bold: true, italic: true, size: 8.5 }; c.border = borderThin;
-            c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F3F5' } } as ExcelJS.Fill;
-            if (n >= 6) { c.numFmt = '#,##0.00'; c.alignment = styleRight; }
-        });
-
-        gAfec += sAfec; gInaf += sInaf; gIgv += (sIgv + sFeeIgv); gFeeBase += sFeeBase; gTotal += sTotal;
-    });
-
-    // 5. RESUMEN FINAL
-    worksheet.addRow([]);
-    const resData = [
-        { label: 'TOTAL INAFECTA', value: gInaf },
-        { label: 'TOTAL AFECTA (BASE + FEE)', value: gAfec + gFeeBase },
-        { label: 'TOTAL IGV (18%)', value: gIgv },
-        { label: 'TOTAL GENERAL USD', value: gTotal }
-    ];
-    resData.forEach((r, idx) => {
-        const row = worksheet.addRow(['','','','','','','','', r.label, '', '', '', '', '', r.value]);
-        worksheet.mergeCells(row.number, 9, row.number, 14);
-        const cellL = row.getCell(9); const cellV = row.getCell(15);
-        cellL.border = borderThin; cellL.font = { bold: true, size: 9 };
-        cellL.fill = (idx === 3) ? fillCianTotal : fillHeader;
-        cellV.numFmt = '#,##0.00'; cellV.border = borderThin; cellV.alignment = styleRight;
-        if(idx === 3) cellV.font = { bold: true };
-    });
-
-    return workbook;
-  }
-
-  private dibujarCuadroResumen(worksheet: ExcelJS.Worksheet, afec: number, inaf: number, igv: number, total: number, colFinal: number) {
-    worksheet.addRow([]); // Espacio
-    const borderThin: Partial<ExcelJS.Borders> = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
-    const fillHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDE0FE' } } as ExcelJS.Fill;
-    const fillCianTotal = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF48CAE4' } } as ExcelJS.Fill;
-    const fillResumenLabel = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF003566' } } as ExcelJS.Fill;
-
-    const data = [
-        { l: 'TOTAL AFECTO', v: afec },
-        { l: 'TOTAL INAFECTO', v: inaf },
-        { l: 'TOTAL IGV (18%)', v: igv },
-        { l: 'TOTAL', v: total }
-    ];
-
-    data.forEach((item, index) => {
-        const row = worksheet.addRow([]);
-        const cellL = row.getCell(colFinal - 1);
-        const cellV = row.getCell(colFinal);
-
-        cellL.value = item.l;
-        cellL.fill = index === 3 ? fillResumenLabel : fillHeader;
-        cellL.font = { bold: true, color: { argb: index === 3 ? 'FFFFFFFF' : 'FF000000' }, size: 9 };
-        cellL.border = borderThin;
-
-        cellV.value = item.v;
-        cellV.numFmt = '#,##0.00';
-        cellV.fill = index === 3 ? fillCianTotal : { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
-        cellV.font = { bold: true };
-        cellV.border = borderThin;
-        cellV.alignment = { horizontal: 'right' };
-    });
-  }
-
-  private async generarExcelFormatoServicio(presu: any): Promise<ExcelJS.Workbook> {
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Presupuesto');
-    
-    // 1. DEFINICIÓN DE ESTILOS Y COLUMNAS
-    const borderThin: Partial<ExcelJS.Borders> = {
-        top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' }
-    };
-    const styleCenter: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    const styleRight: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'right' };
-    const styleLeft: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'left' };
-    
-    const fillDarkBlue = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF001d3d' } } as ExcelJS.Fill;
-    const fillGrey = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8F9FA' } } as ExcelJS.Fill;
-    const fillHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDE0FE' } } as ExcelJS.Fill;
-    const fillCelesteGrupo = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCFE2F3' } } as ExcelJS.Fill; 
-    const fillResumenLabel = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF003566' } } as ExcelJS.Fill;
-    const fillCianTotal = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF48CAE4' } } as ExcelJS.Fill; 
-
-    worksheet.columns = [
-        { width: 18 }, { width: 40 }, { width: 12 }, { width: 8 }, { width: 8 }, 
-        { width: 12 }, { width: 12 }, { width: 15 }, { width: 12 }, { width: 15 }
-    ];
-
-    // 2. TÍTULO Y FICHA (IGUAL AL ANTERIOR)
-    worksheet.mergeCells('A1:J1');
-    const tCell = worksheet.getCell('A1');
-    tCell.value = 'PRESUPUESTO DE SERVICIOS';
-    tCell.fill = fillDarkBlue; tCell.font = { color: { argb: 'FFFFFFFF' }, bold: true, size: 14 };
-    tCell.alignment = styleCenter;
-
-    const ficha = [
-        { l1: 'Cliente:', v1: this.evento.de_maestro_cl || this.evento.co_cliente, l2: 'Proveedor:', v2: this.evento.de_proveedor },
-        { l1: 'Pax:', v1: this.evento.nu_pax, l2: 'Evento:', v2: this.evento.de_nombre_evento },
-        { l1: 'Categoría:', v1: this.evento.de_categoria || '-', l2: 'INVOICE:', v2: this.evento.de_invoice || '-' }
-    ];
-    ficha.forEach((f, i) => {
-        const rowIdx = i + 2;
-        const row = worksheet.getRow(rowIdx);
-        row.getCell(1).value = f.l1; row.getCell(2).value = f.v1;
-        row.getCell(6).value = f.l2; row.getCell(8).value = f.v2;
-        worksheet.mergeCells(`B${rowIdx}:E${rowIdx}`);
-        worksheet.mergeCells(`H${rowIdx}:J${rowIdx}`);
-        for (let c = 1; c <= 10; c++) {
-            const cell = row.getCell(c);
-            cell.border = borderThin; cell.font = { size: 9 };
-            if (c === 1 || c === 6 || c === 7) { cell.fill = fillGrey; cell.font = { bold: true }; }
-        }
-    });
-
-    // 3. CABECERA DE TABLA
-    const headerRow = worksheet.getRow(6);
-    const headers = ['Fecha', 'Detalle / Fechas', 'U. Afec', 'Pax', 'Serv.', 'T. Afec', 'IGV', 'Otros impuestos', 'SERVICIO', 'TOTAL'];
-    headers.forEach((h, i) => {
-        const cell = headerRow.getCell(i + 1);
-        cell.value = h; cell.fill = fillHeader; cell.font = { bold: true, size: 9 };
-        cell.border = borderThin; cell.alignment = styleCenter;
-    });
-
-    // ACUMULADORES GLOBALES PARA EL CUADRO RESUMEN
-    let totalAfecGlobal = 0;
-    let totalInafGlobal = 0;
-    let totalIgvGlobal = 0;
-    let totalGrandGlobal = 0;
-
-    // 4. PROCESAR GRUPOS E ITEMS
-    const itemsReporte = presu.detallePresupuesto || [];
-    const categoriasReporte = Array.from(new Set(itemsReporte.map((it: any) => 
-        `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}`
-    )));
-
-    categoriasReporte.forEach(catName => {
-        // Título del Grupo
-        const groupRow = worksheet.addRow([catName]);
-        worksheet.mergeCells(`A${groupRow.number}:J${groupRow.number}`);
-        groupRow.getCell(1).fill = fillCelesteGrupo;
-        groupRow.getCell(1).font = { bold: true, size: 9 };
-        groupRow.getCell(1).border = borderThin;
-
-        const itemsDelGrupo = itemsReporte.filter((it: any) => 
-            `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}` === catName
-        );
-
-        let subAfec = 0, subIgv = 0, subOtros = 0, subServ = 0, subTotal = 0;
-
-        itemsDelGrupo.forEach((it: any) => {
-            const row = worksheet.addRow([
-                it.fe_rango || this.generarTextoRango(it.fe_detalle_proveedor, it.fe_detallefinal_proveedor) || '-', 
-                it.de_serv || '-', 
-                it.mo_unitario_afec, 
-                it.nu_personas, 
-                it.nu_servicios, 
-                it.mo_total_afec, 
-                it.mo_igv, 
-                it.mo_otros || 0, 
-                it.mo_servicio, 
-                it.mo_total
-            ]);
-            
-            row.eachCell((c, colNum) => {
-                c.border = borderThin; c.font = { size: 9 };
-                if (colNum >= 6 || colNum === 3) { c.numFmt = '#,##0.00'; c.alignment = styleRight; }
+            row.eachCell((c: any, n) => { 
+                c.border = borderThin; c.font = { size: 9 }; 
+                if(n === 4) c.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+                else if(n >= 5) { c.numFmt = '#,##0.00'; c.alignment = styleRight; }
                 else { c.alignment = styleCenter; }
             });
 
-            // Acumuladores
-            subAfec += (parseFloat(it.mo_total_afec) || 0);
-            subIgv += (parseFloat(it.mo_igv) || 0);
-            subOtros += (parseFloat(it.mo_otros) || 0);
-            subServ += (parseFloat(it.mo_servicio) || 0);
-            subTotal += (parseFloat(it.mo_total) || 0);
-            
-            totalAfecGlobal += (parseFloat(it.mo_total_afec) || 0);
-            totalInafGlobal += (parseFloat(it.mo_total_inafec) || 0);
-            totalIgvGlobal += (parseFloat(it.mo_igv) || 0) + (parseFloat(it.mo_igv_fee) || 0);
-            totalGrandGlobal += (parseFloat(it.mo_total) || 0);
+            gAfec += Number(it.mo_total_afec) || 0; gInaf += Number(it.mo_total_inafec) || 0;
+            gIgv += Number(it.mo_igv) || 0; gOtros += Number(it.mo_otros) || 0; gTarifa += Number(it.mo_tarifa_total) || 0;
+            gFeeBase += Number(it.mo_fee) || 0; gFeeIgv += Number(it.mo_igv_fee) || 0;
+            gFeeTot += Number(it.mo_tot_fee) || 0; gTotal += Number(it.mo_total) || 0;
+        };
+
+        // ✅ Agrupación siempre activa tanto para descarga directa como para envío por correo
+        const categorias = Array.from(new Set(items.map((it: any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}`)));
+        categorias.forEach(cat => {
+            const gRow = worksheet.addRow([cat]);
+            worksheet.mergeCells(`A${gRow.number}:O${gRow.number}`);
+            gRow.getCell(1).font = { bold: true, size: 9 }; 
+            gRow.getCell(1).fill = fillGrey; 
+            gRow.getCell(1).border = borderThin;
+            items.filter((it: any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}` === cat)
+                 .forEach((it: any) => imprimirFila(it));
         });
 
-        // FILA DE SUB-TOTAL POR GRUPO
-        const subtotalRow = worksheet.addRow(['', 'SUB-TOTAL SECCIÓN', '', '', '', subAfec, subIgv, subOtros, subServ, subTotal]);
-        worksheet.mergeCells(`B${subtotalRow.number}:E${subtotalRow.number}`);
-        subtotalRow.eachCell((cell, colNum) => {
-            cell.font = { bold: true, italic: true, size: 8.5 };
-            cell.fill = fillGrey; cell.border = borderThin;
+        // 5. FILA TOTALES GENERALES
+        const totalRow = worksheet.addRow(['', '', '', 'TOTALES GENERALES', '', gAfec, '', gInaf, gIgv, gOtros, gTarifa, gFeeBase, gFeeIgv, gFeeTot, gTotal]);
+        worksheet.mergeCells(`A${totalRow.number}:C${totalRow.number}`);
+        totalRow.eachCell((c: any, n) => {
+            c.font = { bold: true, size: 9 }; c.border = borderThin; c.fill = fillTotalesGris;
+            if (n >= 5) { c.numFmt = '#,##0.00'; c.alignment = styleRight; }
+        });
+
+        // 6. RESUMEN
+        worksheet.addRow([]);
+        const resData = [
+            { label: 'TOTAL INAFECTA', value: gInaf },
+            { label: 'TOTAL AFECTA (T. Neto Afec. + FEE)', value: gAfec + gFeeBase },
+            { label: 'TOTAL IGV (18%)', value: gIgv + gFeeIgv },
+            { label: 'TOTAL GENERAL USD', value: gTotal }
+        ];
+        resData.forEach((r, idx) => {
+            const row = worksheet.addRow(['','','','','','','','','', r.label, '', '', '', '', r.value]);
+            worksheet.mergeCells(row.number, 10, row.number, 14);
+            const cellL = row.getCell(10); const cellV = row.getCell(15);
+            cellL.border = borderThin; cellL.font = { bold: true, size: 9 };
+            cellL.fill = (idx === 3) ? fillTotalCell : fillCelesteHeader;
+            cellV.numFmt = '#,##0.00'; cellV.border = borderThin; cellV.alignment = styleRight;
+            if(idx === 3) cellV.font = { bold: true };
+        });
+
+        return workbook;
+    }
+    /*private async generarExcelFormatoEstandar(presu: any): Promise<ExcelJS.Workbook> {
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Reporte');
+        
+        // DEFINICIÓN DE ESTILOS (Blindados para TS)
+        const borderThin = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } } as ExcelJS.Borders;
+        const styleCenter = { vertical: 'middle', horizontal: 'center', wrapText: true } as ExcelJS.Alignment;
+        const styleRight = { vertical: 'middle', horizontal: 'right' } as ExcelJS.Alignment;
+        
+        const fillDarkBlue = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF001d3d' } } as ExcelJS.Fill;
+        const fillGrey = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8F9FA' } } as ExcelJS.Fill;
+        const fillHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDE0FE' } } as ExcelJS.Fill;
+        const fillCianTotal = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF48CAE4' } } as ExcelJS.Fill;
+
+        worksheet.columns = [
+            { width: 18 }, { width: 8 }, { width: 8 }, { width: 45 }, { width: 5 }, // A-E
+            { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, // F-J
+            { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 15 }  // K-O
+        ];
+
+        // 1. TÍTULO PRINCIPAL
+        worksheet.mergeCells('A1:O1');
+        const tCell = worksheet.getCell('A1');
+        tCell.value = presu.titulo;
+        tCell.fill = fillDarkBlue; tCell.font = { color: { argb: 'FFFFFFFF' }, bold: true, size: 14 };
+        tCell.alignment = styleCenter;
+
+        // 2. FICHA DE DATOS
+        const fichaData = [
+            { l1: 'Cliente:', v1: this.evento.de_maestro_cl || this.evento.co_cliente, l2: 'Proveedor:', v2: this.evento.de_proveedor },
+            { l1: 'Pax:', v1: this.evento.nu_pax, l2: 'Evento:', v2: this.evento.de_nombre_evento },
+            { l1: 'Invoice:', v1: this.evento.de_invoice || '-', l2: 'Fecha Reporte:', v2: new Date().toLocaleDateString() }
+        ];
+        fichaData.forEach((f, i) => {
+            const rowIdx = i + 2;
+            const row = worksheet.getRow(rowIdx);
+            row.getCell(1).value = f.l1; row.getCell(2).value = f.v1;
+            row.getCell(10).value = f.l2; row.getCell(12).value = f.v2; 
+            worksheet.mergeCells(`B${rowIdx}:I${rowIdx}`);
+            worksheet.mergeCells(`L${rowIdx}:O${rowIdx}`);
+            row.eachCell((c: any) => { 
+                c.border = borderThin; c.font = { size: 9 }; 
+                if(c.address.includes('A') || c.address.includes('J')) { c.fill = fillGrey; c.font = { bold: true }; } 
+            });
+        });
+
+        // 3. CABECERA DE TABLA (FILAS 7 Y 8)
+        worksheet.addRow([]);
+        const r7 = worksheet.getRow(7);
+        ['Tipo', 'Pax', 'Serv', 'Detalle Consolidado / Fechas', ''].forEach((h, i) => { r7.getCell(i+1).value = h; });
+        worksheet.mergeCells('A7:A8'); worksheet.mergeCells('B7:B8'); worksheet.mergeCells('C7:C8'); worksheet.mergeCells('D7:E8'); 
+        worksheet.mergeCells('F7:K7'); r7.getCell(6).value = 'VALORES NETOS';
+        worksheet.mergeCells('L7:N7'); r7.getCell(12).value = 'VALOR DEL SERVICIO';
+        worksheet.mergeCells('O7:O8'); r7.getCell(15).value = 'TOTAL';
+
+        const r8 = worksheet.getRow(8);
+        const subL = { 6: 'U. Neto Afec.', 7: 'T. Neto Afec.', 8: 'U. Neto Inaf.', 9: 'T. Neto Inaf.', 10: 'IGV 18%', 11: 'Tarifa Total', 12: 'FEE Base', 13: 'IGV Fee', 14: 'Total Fee' };
+        Object.entries(subL).forEach(([c, v]) => { r8.getCell(Number(c)).value = v; });
+        [7, 8].forEach(n => worksheet.getRow(n).eachCell((c: any) => { 
+            c.border = borderThin; c.alignment = styleCenter; c.font = { bold: true, size: 8.5 }; c.fill = fillHeader; 
+        }));
+
+        // 4. DATOS Y AGRUPACIÓN
+        const items = presu.detallePresupuesto || [];
+        const categorias = Array.from(new Set(items.map((it:any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}`)));
+
+        let gAfec = 0, gInaf = 0, gIgv = 0, gTotal = 0, gFeeBase = 0;
+
+        categorias.forEach(cat => {
+            const itemsGrupo = items.filter((it:any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}` === cat);
+            const gRow = worksheet.addRow([cat]);
+            worksheet.mergeCells(`A${gRow.number}:O${gRow.number}`);
+            gRow.getCell(1).font = { bold: true }; gRow.getCell(1).fill = fillGrey; gRow.getCell(1).border = borderThin;
+
+            let sAfec = 0, sInaf = 0, sIgv = 0, sTarifa = 0, sFeeBase = 0, sFeeIgv = 0, sFeeTot = 0, sTotal = 0;
+
+            itemsGrupo.forEach((it: any) => {
+                let detalleTexto = it.de_proveedor || '';
+                const nombreG = it.origen_opcion ? it.origen_opcion.split(' - ')[0] : 'N/A';
+                const statusOP = it.flagOrden || 'NO';
+                // En consolidado u órdenes, mostramos el origen y el estado
+                if (presu.esConsolidado) {
+                    detalleTexto = `[${nombreG}] ${detalleTexto} | ÓRDEN: ${statusOP}`;
+                }
+
+                const row = worksheet.addRow([
+                    it.de_serv, it.nu_personas, it.nu_servicios, detalleTexto, '', 
+                    it.mo_unitario_afec, it.mo_total_afec, it.mo_unitario_inafec, it.mo_total_inafec, it.mo_igv, it.mo_tarifa_total,
+                    it.mo_fee, it.mo_igv_fee, it.mo_tot_fee, it.mo_total
+                ]);
+                worksheet.mergeCells(`D${row.number}:E${row.number}`);
+                row.eachCell((c: any, n) => { c.border = borderThin; if(n>=6) { c.numFmt = '#,##0.00'; c.alignment = styleRight; } });
+
+                sAfec += Number(it.mo_total_afec) || 0;
+                sInaf += Number(it.mo_total_inafec) || 0;
+                sIgv += Number(it.mo_igv) || 0;
+                sTarifa += Number(it.mo_tarifa_total) || 0;
+                sFeeBase += Number(it.mo_fee) || 0;
+                sFeeIgv += Number(it.mo_igv_fee) || 0;
+                sFeeTot += Number(it.mo_tot_fee) || 0;
+                sTotal += Number(it.mo_total) || 0;
+            });
+
+            // FILA DE SUB-TOTAL
+            const subRow = worksheet.addRow(['', '', '', `SUB-TOTAL ${cat}`, '', '', sAfec, '', sInaf, sIgv, sTarifa, sFeeBase, sFeeIgv, sFeeTot, sTotal]);
+            worksheet.mergeCells(`A${subRow.number}:C${subRow.number}`);
+            subRow.eachCell((c: any, n) => {
+                c.font = { bold: true, italic: true, size: 8.5 }; c.border = borderThin;
+                c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F3F5' } } as ExcelJS.Fill;
+                if (n >= 6) { c.numFmt = '#,##0.00'; c.alignment = styleRight; }
+            });
+
+            gAfec += sAfec; gInaf += sInaf; gIgv += (sIgv + sFeeIgv); gFeeBase += sFeeBase; gTotal += sTotal;
+        });
+
+        // 5. RESUMEN FINAL
+        worksheet.addRow([]);
+        const resData = [
+            { label: 'TOTAL INAFECTA', value: gInaf },
+            { label: 'TOTAL AFECTA (BASE + FEE)', value: gAfec + gFeeBase },
+            { label: 'TOTAL IGV (18%)', value: gIgv },
+            { label: 'TOTAL GENERAL USD', value: gTotal }
+        ];
+        resData.forEach((r, idx) => {
+            const row = worksheet.addRow(['','','','','','','','', r.label, '', '', '', '', '', r.value]);
+            worksheet.mergeCells(row.number, 9, row.number, 14);
+            const cellL = row.getCell(9); const cellV = row.getCell(15);
+            cellL.border = borderThin; cellL.font = { bold: true, size: 9 };
+            cellL.fill = (idx === 3) ? fillCianTotal : fillHeader;
+            cellV.numFmt = '#,##0.00'; cellV.border = borderThin; cellV.alignment = styleRight;
+            if(idx === 3) cellV.font = { bold: true };
+        });
+
+        return workbook;
+    }*/
+
+        // Agrega esto dentro de la clase EventoGruposComponent
+
+    formatDateSimple(dateInput: any): string {
+        if (!dateInput) return '';
+        const dateStr = typeof dateInput === 'string' ? dateInput.split('T')[0] : dateInput;
+        const parts = dateStr.toString().split('-');
+        
+        if (parts.length === 3) {
+            return `${parts[2].substring(0,2)}/${parts[1]}/${parts[0]}`;
+        }
+        const d = new Date(dateInput);
+        const day = String(d.getDate()).padStart(2, '0');
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const year = d.getFullYear();
+        return `${day}/${month}/${year}`;
+    }
+
+    getEventoDateRange(): string {
+        if (!this.evento || !this.evento.fe_evento) return '';
+        const inicio = this.formatDateSimple(this.evento.fe_evento);
+        const fin = this.formatDateSimple(this.evento.fe_evento_fin || this.evento.fe_evento);
+        return `/ DEL ${inicio} AL ${fin}`;
+    }
+
+    private async generarExcelFormatoServicio(presu: any, esParaEmail: boolean = false): Promise<ExcelJS.Workbook> {
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Presupuesto');
+        
+        const borderThin: Partial<ExcelJS.Borders> = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+        const styleCenter: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        const styleRight: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'right' };
+        
+        const fillDarkBlue = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF001d3d' } } as ExcelJS.Fill;
+        const fillGrey = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8F9FA' } } as ExcelJS.Fill;
+        const fillCelesteHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDE0FE' } } as ExcelJS.Fill;
+        const fillNetos = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFA2D668' } } as ExcelJS.Fill;
+        const fillServicioArea = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFABF8F' } } as ExcelJS.Fill;
+        const fillTotalCell = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF48CAE4' } } as ExcelJS.Fill;
+        const fillTotalesGris = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } } as ExcelJS.Fill;
+
+        worksheet.columns = [
+            { width: 18 }, { width: 45 }, { width: 12 }, { width: 15 }, { width: 15 }, 
+            { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 15 }
+        ];
+
+        // 1. TÍTULO Y FICHA
+        worksheet.mergeCells('A1:J1');
+        const tCell = worksheet.getCell('A1');
+        tCell.value = 'PRESUPUESTO DE SERVICIOS';
+        tCell.fill = fillDarkBlue; tCell.font = { color: { argb: 'FFFFFFFF' }, bold: true, size: 14 };
+        tCell.alignment = styleCenter;
+
+        const ficha = [
+            { l1: 'Cliente:', v1: this.evento.de_maestro_cl || this.evento.co_cliente, l2: 'Proveedor:', v2: this.evento.de_proveedor },
+            { l1: 'Número de Pax:', v1: this.evento.nu_pax, l2: 'Evento:', v2: this.evento.de_nombre_evento },
+            { l1: 'Categoría:', v1: this.evento.de_categoria || '-', l2: 'Invoice:', v2: this.evento.de_invoice || '-' }
+        ];
+        ficha.forEach((f, i) => {
+            const rowIdx = i + 2;
+            const row = worksheet.getRow(rowIdx);
+            row.getCell(1).value = f.l1; row.getCell(2).value = f.v1;
+            row.getCell(6).value = f.l2; row.getCell(7).value = f.v2; 
+            worksheet.mergeCells(`B${rowIdx}:E${rowIdx}`);
+            worksheet.mergeCells(`G${rowIdx}:J${rowIdx}`); 
+            for (let c = 1; c <= 10; c++) {
+                const cell = row.getCell(c);
+                cell.border = borderThin; cell.font = { size: 9 };
+                if (c === 1 || c === 6) { cell.fill = fillGrey; cell.font = { bold: true }; }
+            }
+        });
+
+        // 2. CABECERA
+        const headerRow = worksheet.getRow(6);
+        const headers = ['Fecha', 'Detalle del Servicio / Fechas', 'U. Afec', 'Número de Pax', 'Número de Servicios', 'T. Afec', 'IGV', 'Otros', 'SERVICIO', 'TOTAL'];
+        headers.forEach((h, i) => {
+            const cell = headerRow.getCell(i + 1);
+            cell.value = h; cell.border = borderThin; cell.alignment = styleCenter; cell.font = { bold: true, size: 9 };
+            if (i === 0 || i === 1) cell.fill = fillCelesteHeader;
+            else if (i >= 2 && i <= 7) cell.fill = fillNetos; // Incluye Otros (indice 7) en el área Verde
+            else if (i === 8) cell.fill = fillServicioArea;
+            else if (i === 9) cell.fill = fillTotalCell;
+        });
+
+        // 3. PROCESAR ITEMS
+        const itemsReporte = presu.detallePresupuesto || [];
+        let gAfec = 0, gIgv = 0, gOtros = 0, gServ = 0, gTotal = 0, gInaf = 0, gIgvFee = 0;
+
+        const imprimirFilaServ = (it: any) => {
+            let rangoFecha = it.fe_rango || this.generarTextoRango(it.fe_detalle_proveedor, it.fe_detallefinal_proveedor);
+            let detalleTexto = it.de_serv || '';
+            let detalleCombinado = rangoFecha ? `${detalleTexto}\n${rangoFecha}` : detalleTexto;
+
+            const row = worksheet.addRow([
+                it.fe_rango ? it.fe_rango.split(' ')[1] : '-', 
+                detalleCombinado, it.mo_unitario_afec, it.nu_personas, it.nu_servicios, 
+                it.mo_total_afec, it.mo_igv, it.mo_otros || 0, it.mo_servicio, it.mo_total
+            ]);
+            row.eachCell((c, colNum) => {
+                c.border = borderThin; c.font = { size: 9 };
+                if (colNum === 2) c.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+                else if (colNum >= 6 || colNum === 3) { c.numFmt = '#,##0.00'; c.alignment = styleRight; }
+                else { c.alignment = styleCenter; }
+            });
+            gAfec += Number(it.mo_total_afec) || 0; gIgv += Number(it.mo_igv) || 0;
+            gOtros += Number(it.mo_otros) || 0; gServ += Number(it.mo_servicio) || 0;
+            gTotal += Number(it.mo_total) || 0; gInaf += Number(it.mo_total_inafec) || 0;
+            gIgvFee += Number(it.mo_igv_fee) || 0;
+        };
+
+        // ✅ Agrupación siempre activa tanto para descarga directa como para envío por correo
+        const categorias = Array.from(new Set(itemsReporte.map((it: any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}`)));
+        categorias.forEach(catName => {
+            const groupRow = worksheet.addRow([catName]);
+            worksheet.mergeCells(`A${groupRow.number}:J${groupRow.number}`);
+            groupRow.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCFE2F3' } };
+            groupRow.getCell(1).font = { bold: true, size: 9 }; 
+            groupRow.getCell(1).border = borderThin;
+            itemsReporte.filter((it: any) => `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}` === catName)
+                        .forEach((it: any) => imprimirFilaServ(it));
+        });
+
+        // 4. TOTALES GENERALES
+        const totalRow = worksheet.addRow(['', 'TOTALES GENERALES', '', '', '', gAfec, gIgv, gOtros, gServ, gTotal]);
+        worksheet.mergeCells(`B${totalRow.number}:E${totalRow.number}`);
+        totalRow.eachCell((cell, colNum) => {
+            cell.font = { bold: true, size: 9 }; cell.fill = fillTotalesGris; cell.border = borderThin;
             if (colNum >= 6) { cell.numFmt = '#,##0.00'; cell.alignment = styleRight; }
         });
+
+        // 5. RESUMEN
         worksheet.addRow([]); 
-    });
+        const resumenData = [
+            { label: 'TOTAL AFECTO', value: gAfec },
+            { label: 'TOTAL INAFECTO', value: gInaf },
+            { label: 'TOTAL IGV (18%)', value: gIgv + gIgvFee },
+            { label: 'TOTAL GENERAL USD', value: gTotal }
+        ];
+        resumenData.forEach((item, index) => {
+            const row = worksheet.addRow(['', '', '', '', '', '', '', '', item.label, item.value]);
+            const cellL = row.getCell(9); const cellV = row.getCell(10);
+            cellL.border = borderThin; cellL.font = { bold: true, color: { argb: index === 3 ? 'FFFFFFFF' : 'FF000000' }, size: 9 };
+            cellL.fill = index === 3 ? fillTotalCell : fillCelesteHeader;
+            cellV.border = borderThin; cellV.numFmt = '#,##0.00'; cellV.font = { bold: true, size: 10 };
+            cellV.alignment = styleRight; if (index === 3) { cellV.fill = fillTotalCell; }
+        });
 
-    // 5. CUADRO RESUMEN FINAL (AL ESTILO "TOTALES" A LA DERECHA)
-    worksheet.addRow([]); // Espacio antes del resumen
-
-    const resumenData = [
-        { label: 'TOTAL AFECTO', value: totalAfecGlobal },
-        { label: 'TOTAL INAFECTO', value: totalInafGlobal },
-        { label: 'TOTAL IGV (18%)', value: totalIgvGlobal },
-        { label: 'TOTAL GENERAL USD', value: totalGrandGlobal }
-    ];
-
-    resumenData.forEach((item, index) => {
-        const row = worksheet.addRow(['', '', '', '', '', '', '', '', item.label, item.value]);
+        return workbook;
+    }
+    /*private async generarExcelFormatoServicio(presu: any): Promise<ExcelJS.Workbook> {
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet('Presupuesto');
         
-        // Estilo Label (Columna I)
-        const cellLabel = row.getCell(9);
-        cellLabel.value = item.label;
-        cellLabel.border = borderThin;
-        cellLabel.font = { bold: true, color: { argb: index === 3 ? 'FFFFFFFF' : 'FF000000' }, size: 9 };
-        cellLabel.fill = index === 3 ? fillResumenLabel : fillHeader;
-        cellLabel.alignment = styleLeft;
+        // 1. DEFINICIÓN DE ESTILOS Y COLUMNAS
+        const borderThin: Partial<ExcelJS.Borders> = {
+            top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' }
+        };
+        const styleCenter: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        const styleRight: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'right' };
+        const styleLeft: Partial<ExcelJS.Alignment> = { vertical: 'middle', horizontal: 'left' };
+        
+        const fillDarkBlue = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF001d3d' } } as ExcelJS.Fill;
+        const fillGrey = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8F9FA' } } as ExcelJS.Fill;
+        const fillHeader = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDE0FE' } } as ExcelJS.Fill;
+        const fillCelesteGrupo = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFCFE2F3' } } as ExcelJS.Fill; 
+        const fillResumenLabel = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF003566' } } as ExcelJS.Fill;
+        const fillCianTotal = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF48CAE4' } } as ExcelJS.Fill; 
 
-        // Estilo Valor (Columna J)
-        const cellValue = row.getCell(10);
-        cellValue.value = item.value;
-        cellValue.border = borderThin;
-        cellValue.numFmt = '#,##0.00';
-        cellValue.font = { bold: true, size: 10 };
-        cellValue.alignment = styleRight;
-        if (index === 3) { cellValue.fill = fillCianTotal; }
-    });
+        worksheet.columns = [
+            { width: 18 }, { width: 40 }, { width: 12 }, { width: 8 }, { width: 8 }, 
+            { width: 12 }, { width: 12 }, { width: 15 }, { width: 12 }, { width: 15 }
+        ];
 
-    return workbook;
-  }
+        // 2. TÍTULO Y FICHA (IGUAL AL ANTERIOR)
+        worksheet.mergeCells('A1:J1');
+        const tCell = worksheet.getCell('A1');
+        tCell.value = 'PRESUPUESTO DE SERVICIOS';
+        tCell.fill = fillDarkBlue; tCell.font = { color: { argb: 'FFFFFFFF' }, bold: true, size: 14 };
+        tCell.alignment = styleCenter;
+
+        const ficha = [
+            { l1: 'Cliente:', v1: this.evento.de_maestro_cl || this.evento.co_cliente, l2: 'Proveedor:', v2: this.evento.de_proveedor },
+            { l1: 'Pax:', v1: this.evento.nu_pax, l2: 'Evento:', v2: this.evento.de_nombre_evento },
+            { l1: 'Categoría:', v1: this.evento.de_categoria || '-', l2: 'INVOICE:', v2: this.evento.de_invoice || '-' }
+        ];
+        ficha.forEach((f, i) => {
+            const rowIdx = i + 2;
+            const row = worksheet.getRow(rowIdx);
+            row.getCell(1).value = f.l1; row.getCell(2).value = f.v1;
+            row.getCell(6).value = f.l2; row.getCell(8).value = f.v2;
+            worksheet.mergeCells(`B${rowIdx}:E${rowIdx}`);
+            worksheet.mergeCells(`H${rowIdx}:J${rowIdx}`);
+            for (let c = 1; c <= 10; c++) {
+                const cell = row.getCell(c);
+                cell.border = borderThin; cell.font = { size: 9 };
+                if (c === 1 || c === 6 || c === 7) { cell.fill = fillGrey; cell.font = { bold: true }; }
+            }
+        });
+
+        // 3. CABECERA DE TABLA
+        const headerRow = worksheet.getRow(6);
+        const headers = ['Fecha', 'Detalle / Fechas', 'U. Afec', 'Pax', 'Serv.', 'T. Afec', 'IGV', 'Otros impuestos', 'SERVICIO', 'TOTAL'];
+        headers.forEach((h, i) => {
+            const cell = headerRow.getCell(i + 1);
+            cell.value = h; cell.fill = fillHeader; cell.font = { bold: true, size: 9 };
+            cell.border = borderThin; cell.alignment = styleCenter;
+        });
+
+        // ACUMULADORES GLOBALES PARA EL CUADRO RESUMEN
+        let totalAfecGlobal = 0;
+        let totalInafGlobal = 0;
+        let totalIgvGlobal = 0;
+        let totalGrandGlobal = 0;
+
+        // 4. PROCESAR GRUPOS E ITEMS
+        const itemsReporte = presu.detallePresupuesto || [];
+        const categoriasReporte = Array.from(new Set(itemsReporte.map((it: any) => 
+            `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}`
+        )));
+
+        categoriasReporte.forEach(catName => {
+            // Título del Grupo
+            const groupRow = worksheet.addRow([catName]);
+            worksheet.mergeCells(`A${groupRow.number}:J${groupRow.number}`);
+            groupRow.getCell(1).fill = fillCelesteGrupo;
+            groupRow.getCell(1).font = { bold: true, size: 9 };
+            groupRow.getCell(1).border = borderThin;
+
+            const itemsDelGrupo = itemsReporte.filter((it: any) => 
+                `${it.de_grupo || 'SIN GRUPO'} > ${it.de_subgrupo || 'GENERAL'}` === catName
+            );
+
+            let subAfec = 0, subIgv = 0, subOtros = 0, subServ = 0, subTotal = 0;
+
+            itemsDelGrupo.forEach((it: any) => {
+                const row = worksheet.addRow([
+                    it.fe_rango || this.generarTextoRango(it.fe_detalle_proveedor, it.fe_detallefinal_proveedor) || '-', 
+                    it.de_serv || '-', 
+                    it.mo_unitario_afec, 
+                    it.nu_personas, 
+                    it.nu_servicios, 
+                    it.mo_total_afec, 
+                    it.mo_igv, 
+                    it.mo_otros || 0, 
+                    it.mo_servicio, 
+                    it.mo_total
+                ]);
+                
+                row.eachCell((c, colNum) => {
+                    c.border = borderThin; c.font = { size: 9 };
+                    if (colNum >= 6 || colNum === 3) { c.numFmt = '#,##0.00'; c.alignment = styleRight; }
+                    else { c.alignment = styleCenter; }
+                });
+
+                // Acumuladores
+                subAfec += (parseFloat(it.mo_total_afec) || 0);
+                subIgv += (parseFloat(it.mo_igv) || 0);
+                subOtros += (parseFloat(it.mo_otros) || 0);
+                subServ += (parseFloat(it.mo_servicio) || 0);
+                subTotal += (parseFloat(it.mo_total) || 0);
+                
+                totalAfecGlobal += (parseFloat(it.mo_total_afec) || 0);
+                totalInafGlobal += (parseFloat(it.mo_total_inafec) || 0);
+                totalIgvGlobal += (parseFloat(it.mo_igv) || 0) + (parseFloat(it.mo_igv_fee) || 0);
+                totalGrandGlobal += (parseFloat(it.mo_total) || 0);
+            });
+
+            // FILA DE SUB-TOTAL POR GRUPO
+            const subtotalRow = worksheet.addRow(['', 'SUB-TOTAL SECCIÓN', '', '', '', subAfec, subIgv, subOtros, subServ, subTotal]);
+            worksheet.mergeCells(`B${subtotalRow.number}:E${subtotalRow.number}`);
+            subtotalRow.eachCell((cell, colNum) => {
+                cell.font = { bold: true, italic: true, size: 8.5 };
+                cell.fill = fillGrey; cell.border = borderThin;
+                if (colNum >= 6) { cell.numFmt = '#,##0.00'; cell.alignment = styleRight; }
+            });
+            worksheet.addRow([]); 
+        });
+
+        // 5. CUADRO RESUMEN FINAL (AL ESTILO "TOTALES" A LA DERECHA)
+        worksheet.addRow([]); // Espacio antes del resumen
+
+        const resumenData = [
+            { label: 'TOTAL AFECTO', value: totalAfecGlobal },
+            { label: 'TOTAL INAFECTO', value: totalInafGlobal },
+            { label: 'TOTAL IGV (18%)', value: totalIgvGlobal },
+            { label: 'TOTAL GENERAL USD', value: totalGrandGlobal }
+        ];
+
+        resumenData.forEach((item, index) => {
+            const row = worksheet.addRow(['', '', '', '', '', '', '', '', item.label, item.value]);
+            
+            // Estilo Label (Columna I)
+            const cellLabel = row.getCell(9);
+            cellLabel.value = item.label;
+            cellLabel.border = borderThin;
+            cellLabel.font = { bold: true, color: { argb: index === 3 ? 'FFFFFFFF' : 'FF000000' }, size: 9 };
+            cellLabel.fill = index === 3 ? fillResumenLabel : fillHeader;
+            cellLabel.alignment = styleLeft;
+
+            // Estilo Valor (Columna J)
+            const cellValue = row.getCell(10);
+            cellValue.value = item.value;
+            cellValue.border = borderThin;
+            cellValue.numFmt = '#,##0.00';
+            cellValue.font = { bold: true, size: 10 };
+            cellValue.alignment = styleRight;
+            if (index === 3) { cellValue.fill = fillCianTotal; }
+        });
+
+        return workbook;
+    }*/
 
   irAListadoOrdenes() {
     this.router.navigate(['/eventos', this.idEvento, 'ordenes']);
@@ -2470,7 +3379,10 @@ export class EventoGruposComponent implements OnInit {
   }
 
   onDrop(event: CdkDragDrop<any[]>, targetBloque: any) {
+    if (this.esModoLectura()) return;
+
     if (event.previousContainer === event.container) {
+      if (event.previousIndex === event.currentIndex) return;
       moveItemInArray(event.container.data, event.previousIndex, event.currentIndex);
     } else {
       transferArrayItem(
@@ -2482,32 +3394,67 @@ export class EventoGruposComponent implements OnInit {
       const itemMovido = event.container.data[event.currentIndex];
       itemMovido.id_grupo = targetBloque.id_grupo;
       itemMovido.id_subgrupo = targetBloque.id_subgrupo;
+      itemMovido.de_grupo = targetBloque.de_grupo;
+      itemMovido.de_subgrupo = targetBloque.de_subgrupo;
       targetBloque.isSaved = false;
     }
-    this.persistirOrdenBatch();
+
+    this.persistirOrdenBatch(false);
+    this.cdr.detectChanges();
   }
 
-  persistirOrdenBatch() {
+  persistirOrdenBatch(esReordenBloque: boolean = false) {
     const itemsParaActualizar: any[] = [];
-    this.poolGrupos.forEach(bloque => {
-      bloque.items.forEach((it: any, index: number) => {
-        it.nu_orden = index + 1;
+
+    // Orden compuesto: (índiceBloque + 1) * 1000 + (índiceFila + 1)
+    // Garantiza persistencia exacta tanto del orden de categorías como del orden interno de filas
+    this.poolGrupos.forEach((bloque, bloqueIdx) => {
+      bloque.items.forEach((it: any, itemIdx: number) => {
+        const ordenCompuesto = (bloqueIdx + 1) * 1000 + (itemIdx + 1);
+        it.nu_orden = ordenCompuesto;
+
         if (it.id_presupuesto_item) {
           itemsParaActualizar.push({
             id_presupuesto_item: it.id_presupuesto_item,
             id_grupo: bloque.id_grupo,
             id_subgrupo: bloque.id_subgrupo,
-            nu_orden: it.nu_orden
+            nu_orden: ordenCompuesto
           });
         }
       });
     });
+
+    // Sincronizar también el detalle en memoria de la opción activa (para Excel / cambios de pestaña)
+    const opActiva = this.opcionesPresupuesto.find(o => o.id_presupuesto === this.idPresupuestoActivo);
+    if (opActiva && Array.isArray(opActiva.detallePresupuesto)) {
+      const ordenPorId = new Map<number, { nu_orden: number; id_grupo: any; id_subgrupo: any }>();
+      itemsParaActualizar.forEach(x => ordenPorId.set(x.id_presupuesto_item, x));
+
+      opActiva.detallePresupuesto.forEach((d: any) => {
+        const upd = ordenPorId.get(d.id_presupuesto_item);
+        if (upd) {
+          d.nu_orden = upd.nu_orden;
+          d.id_grupo = upd.id_grupo;
+          d.id_subgrupo = upd.id_subgrupo;
+        }
+      });
+      opActiva.detallePresupuesto.sort(
+        (a: any, b: any) => (Number(a.nu_orden) || 999999) - (Number(b.nu_orden) || 999999)
+      );
+    }
+
     if (itemsParaActualizar.length > 0) {
       this.eventosService.actualizarOrdenBatch(itemsParaActualizar).subscribe({
         next: () => {
-          this.mostrarToast('Orden y Grupos actualizados', 'info');
+          this.mostrarToast(
+            esReordenBloque ? 'Orden de categorías guardado' : 'Orden y Grupos actualizados',
+            'info'
+          );
         },
-        error: (err) => console.error("Error al guardar orden:", err)
+        error: (err) => {
+          console.error('Error al guardar orden:', err);
+          Swal.fire('Error', 'No se pudo guardar el nuevo orden en el servidor.', 'error');
+        }
       });
     }
   }
@@ -2688,20 +3635,28 @@ export class EventoGruposComponent implements OnInit {
     }
   }
 
-  aplicarResultadoCalc() {
-    if (this.calcActiveItem && this.calcField) {
-        this.calcActiveItem[this.calcField] = this.calcResult;
-        if (this.calcField === 'mo_unitario_afec') {
-            this.calcActiveItem.de_formula_afec = this.calcExpression.toUpperCase();
-        } else if (this.calcField === 'mo_unitario_inafec') {
-            this.calcActiveItem.de_formula_inafec = this.calcExpression.toUpperCase();
+    aplicarResultadoCalc() {
+        if (this.calcActiveItem && this.calcField) {
+            this.calcActiveItem[this.calcField] = this.calcResult;
+
+            if (this.calcField === 'mo_unitario_afec') {
+                this.calcActiveItem.de_formula_afec = this.calcExpression.toUpperCase();
+            } else if (this.calcField === 'mo_unitario_inafec') {
+                this.calcActiveItem.de_formula_inafec = this.calcExpression.toUpperCase();
+            } else if (this.calcField === 'mo_otros') {
+                this.calcActiveItem.fg_otros_pct = 'N';
+                this.calcActiveItem.de_formula_otros = this.calcExpression.toUpperCase();
+            }
+
+            if (this.poolPonentes.includes(this.calcActiveItem)) {
+                this.calcularPonente(this.calcActiveItem);
+            } else {
+                const bloque = this.poolGrupos.find(g => g.items.includes(this.calcActiveItem));
+                this.onCambioBase(this.calcActiveItem, bloque);
+            }
+            this.calcVisible = false;
         }
-        this.calcular(this.calcActiveItem);
-        const bloque = this.poolGrupos.find(g => g.items.includes(this.calcActiveItem));
-        if (bloque) bloque.isSaved = false;
-        this.calcVisible = false;
     }
-  }
 
   actualizarVariableGlobal(codigo: string, nuevoValor: number) {
     this.variablesGlobales[codigo] = nuevoValor;
@@ -2711,26 +3666,27 @@ export class EventoGruposComponent implements OnInit {
     });
   }
 
-  recalcularTodoElPresupuesto() {
-    this.poolGrupos.forEach(bloque => {
-      bloque.items.forEach((it: any) => {
-        let huboCambio = false;
-        if (it.de_formula_afec) {
-          it.mo_unitario_afec = this.evaluarFormulaConVariables(it.de_formula_afec);
-          huboCambio = true;
-        }
-        if (it.de_formula_inafec) {
-          it.mo_unitario_inafec = this.evaluarFormulaConVariables(it.de_formula_inafec);
-          huboCambio = true;
-        }
-        if (huboCambio) {
-          this.calcular(it, bloque, 'otro');
-        }
-      });
-    });
-    this.cdr.detectChanges();
-    this.mostrarToast('Presupuesto actualizado con el nuevo T.C.', 'info');
-  }
+    recalcularTodoElPresupuesto() {
+        this.poolGrupos.forEach(bloque => {
+            bloque.items.forEach((it: any) => {
+                let huboCambio = false;
+                if (it.de_formula_afec) {
+                    it.mo_unitario_afec = this.evaluarFormulaConVariables(it.de_formula_afec);
+                    huboCambio = true;
+                }
+                if (it.de_formula_inafec) {
+                    it.mo_unitario_inafec = this.evaluarFormulaConVariables(it.de_formula_inafec);
+                    huboCambio = true;
+                }
+                if (huboCambio) {
+                    it.isIgvManual = false;
+                    this.calcular(it, bloque, 'base');
+                }
+            });
+        });
+        this.cdr.detectChanges();
+        this.mostrarToast('Presupuesto actualizado con el nuevo T.C.', 'info');
+    }
 
   evaluarFormulaConVariables(formula: string): number {
     try {
@@ -2778,21 +3734,31 @@ export class EventoGruposComponent implements OnInit {
     }, 100);
   }
 
-  cerrarEditorTipo(guardar: boolean) {
-      if (guardar && this.itemEnEdicionTipo) {
-          this.itemEnEdicionTipo.de_serv = this.tempTipoTexto;
-          const bloque = this.poolGrupos.find(g => g.items.includes(this.itemEnEdicionTipo));
-          if (bloque) this.marcarCambio(bloque);
-          this.buscarTipo(this.itemEnEdicionTipo);
-      }
-      this.isEditorTipoOpen = false;
-      this.itemEnEdicionTipo = null;
-  }
+    cerrarEditorTipo(guardar: boolean) {
+        if (guardar && this.itemEnEdicionTipo) {
+            this.itemEnEdicionTipo.de_serv = this.tempTipoTexto;
+            const bloque = this.poolGrupos.find(g => g.items.includes(this.itemEnEdicionTipo));
+            if (bloque) this.marcarCambio(bloque);
+            this.buscarTipo(this.itemEnEdicionTipo);
+        }
+        this.isEditorTipoOpen = false;
+        this.itemEnEdicionTipo = null;
+    }
 
-  marcarIgvManual(item: any) {
-    item.isIgvManual = true;
-    this.calcular(item);
-  }
+    iniciarEdicionIgv(event: Event, item: any): void {
+        const input = event.target as HTMLInputElement;
+        item._editandoIgv = true;
+        item._igvTexto = input.value;
+    }
+
+    marcarIgvManual(item: any, bloque?: any) {
+        item.isIgvManual = true;
+        const bloqueActual = bloque || this.poolGrupos.find(g => g.items.includes(item));
+        this.calcular(item, bloqueActual, 'igv_manual');
+        if (bloqueActual) {
+            this.marcarCambio(bloqueActual);
+        }
+    }
 
   hayAlgunDesmarcado(): boolean {
     const algunItemSinCheck = this.poolGrupos.some(g => g.items.some((i: any) => !i.selected));
@@ -2901,6 +3867,94 @@ export class EventoGruposComponent implements OnInit {
     });
   }
 
+  formatearFee(valor: any): string {
+    const numero = Number(valor);
+
+    if (!isFinite(numero)) {
+        return '0.00';
+    }
+
+    return numero.toFixed(2);
+}
+
+    formatearIgv(valor: any): string {
+        const numero = Number(valor);
+        if (!isFinite(numero)) {
+            return '0.00';
+        }
+        return numero.toFixed(2);
+    }
+
+    actualizarIgvDesdeInput(event: Event, item: any, bloque?: any): void {
+        const input = event.target as HTMLInputElement;
+        item._editandoIgv = true;
+        item._igvTexto = input.value;
+
+        const valorLimpio = input.value
+            .replace(',', '.')
+            .replace(/[^0-9.-]/g, '');
+
+        if (valorLimpio === '' || valorLimpio === '-' || valorLimpio === '.' || valorLimpio === '-.') {
+            item.mo_igv = 0;
+            this.marcarIgvManual(item, bloque);
+            return;
+        }
+
+        const numero = parseFloat(valorLimpio);
+        if (!isNaN(numero)) {
+            item.mo_igv = numero;
+            this.marcarIgvManual(item, bloque);
+        }
+    }
+
+    formatearIgvInput(event: Event, item: any, bloque?: any): void {
+        const input = event.target as HTMLInputElement;
+        const valorLimpio = input.value
+            .replace(',', '.')
+            .replace(/[^0-9.-]/g, '');
+        const numero = parseFloat(valorLimpio);
+
+        item._editandoIgv = false;
+        item._igvTexto = undefined;
+
+        if (!isNaN(numero)) {
+            item.mo_igv = this.round(numero);
+        } else if (valorLimpio === '') {
+            item.mo_igv = 0;
+        } else {
+            item.mo_igv = this.round(item.mo_igv);
+        }
+
+        input.value = this.formatearIgv(item.mo_igv);
+
+        const bloqueActual = bloque || this.poolGrupos.find(g => g.items.includes(item));
+        this.calcular(item, bloqueActual, item.isIgvManual ? 'igv_manual' : 'otro');
+    }
+
+actualizarFeeDesdeInput(event: Event, item: any): void {
+    const input = event.target as HTMLInputElement;
+
+    const valor = input.value
+        .replace(',', '.')
+        .replace(/[^0-9.-]/g, '');
+
+    const numero = parseFloat(valor);
+
+    if (!isNaN(numero)) {
+        item.mo_fee = numero;
+        item.selectedFeeObject = null;
+        item.currentFeePct = null;
+
+        this.calcular(item);
+    }
+}
+
+formatearFeeInput(event: Event, item: any): void {
+    const input = event.target as HTMLInputElement;
+
+    input.value = this.formatearFee(item.mo_fee);
+}
+
   agruparOpcionesPorGrupo() {
     const mapaGrupos = new Map();
 
@@ -2959,6 +4013,353 @@ export class EventoGruposComponent implements OnInit {
   togglePonentes(event: any) {
     const state = event.target.checked;
     this.poolPonentes.forEach(p => p.selected = state);
+  }
+
+    onFileSelected(event: any) {
+        if (event.target.files.length > 0) {
+            this.selectedFile = event.target.files[0];
+        }
+    }
+
+    uploadDocument() {
+        if (!this.selectedFile || !this.idPresupuestoActivo) return;
+
+        const formData = new FormData();
+        formData.append('documento', this.selectedFile);
+
+        Swal.fire({ title: 'Subiendo...', didOpen: () => Swal.showLoading() });
+
+        // Llamada al servicio con los 3 parámetros: Archivo, ID Presupuesto, ID Evento
+        this.eventosService.uploadOrdenDocumento(formData, this.idPresupuestoActivo, this.idEvento).subscribe({
+            next: () => {
+                Swal.fire({ icon: 'success', title: 'Guardado', timer: 1000, showConfirmButton: false });
+                this.selectedFile = null;
+                this.loadEventDocuments(); // Refrescar la lista de documentos
+            },
+            error: (err) => {
+                console.error(err);
+                Swal.fire('Error', 'No se pudo subir el archivo', 'error');
+            }
+        });
+    }
+
+    loadEventDocuments() {
+        if (!this.idPresupuestoActivo) return;
+        this.showDocsTooltip = true;
+        this.eventosService.getPresupuestoDocuments(this.idPresupuestoActivo).subscribe(docs => {
+            this.eventDocuments = docs;
+        });
+    }
+
+    viewDocument(doc: any) {
+        const url = `https://actoursapps.com.pe:3000/presupuestos/documentos/${this.idEvento}/${doc.name}`;
+        Swal.fire({
+            title: `<small>${doc.name}</small>`,
+            width: '85%',
+            html: `<iframe src="${url}" width="100%" height="700px" style="border:none;"></iframe>`,
+            confirmButtonText: 'Cerrar'
+        });
+    }
+
+    confirmDeleteDocument(doc: any, event: MouseEvent) {
+        event.stopPropagation();
+        Swal.fire({
+            title: '¿Eliminar documento?',
+            text: `Se borrará permanentemente: ${doc.name}`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            confirmButtonText: 'Sí, eliminar'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                this.eventosService.deletePresupuestoDocumento(doc.id_doc).subscribe({
+                    next: () => {
+                        this.loadEventDocuments();
+                        Swal.fire('Eliminado', 'El archivo ha sido borrado.', 'success');
+                    },
+                    error: (err) => {
+                        console.error(err);
+                        Swal.fire('Error', 'No se pudo eliminar el registro de la base de datos.', 'error');
+                    }
+                });
+            }
+        });
+    }
+
+    abrirModalCostos(item: any, bloque: any) {
+        if (!item.id_item_raiz) {
+            item.id_item_raiz = Number(item.id_presupuesto_item) || Math.floor(Date.now() / 1000);
+        }
+        if (!item.de_serv && bloque?.de_proveedor_bloque) {
+            item.de_serv = bloque.de_proveedor_bloque;
+        }
+        this.itemParaCostos = item;
+        this.bloqueParaCostos = bloque;
+        this.showModalCostos = true;
+    }
+
+    private parsearFechaLocal(valor: any): Date | null {
+        if (!valor) return null;
+        if (valor instanceof Date) {
+        return isNaN(valor.getTime())
+            ? null
+            : new Date(valor.getFullYear(), valor.getMonth(), valor.getDate());
+        }
+
+        const match = valor.toString().trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) {
+        return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+        }
+
+        const d = new Date(valor);
+        return isNaN(d.getTime())
+        ? null
+        : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+
+    private formatearYMD(valor: any): string | null {
+        const d = this.parsearFechaLocal(valor);
+        if (!d) return null;
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+    
+    actualizarDesdeCostos(filasDesdeModal: any[]) {
+        if (!this.itemParaCostos || !this.bloqueParaCostos) return;
+
+        const indexOriginal = this.bloqueParaCostos.items.indexOf(this.itemParaCostos);
+        if (indexOriginal === -1) return;
+
+        // 1. FUNCIONES AUXILIARES DE PARSEO DE FECHAS (Indispensables)
+        const parsearFechaLocal = (f: any): Date | null => {
+            if (!f) return null;
+            if (f instanceof Date) return isNaN(f.getTime()) ? null : f;
+            const str = f.toString().trim();
+            const match = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (match) {
+                return new Date(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10));
+            }
+            const d = new Date(str);
+            return isNaN(d.getTime()) ? null : d;
+        };
+
+        const formatearAStringYMD = (f: any): string | null => {
+            const d = parsearFechaLocal(f);
+            if (!d) return null;
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        };
+
+        // 2. OBTENER / CONSERVAR EL ID ITEM RAÍZ EXACTO
+        const idRaizExistente = Number(this.itemParaCostos.id_item_raiz) || Number(this.itemParaCostos.id_presupuesto_item) || Math.floor(Date.now() / 1000);
+
+        // 3. RECOPILACIÓN Y SUBIDA DE ARCHIVOS ADJUNTOS
+        const archivosUnicosParaSubir = new Map<string, File>();
+        let documentosYaGuardadosEnModal: any[] = [];
+
+        filasDesdeModal.forEach(f => {
+            if (f.archivos_pendientes_subir && f.archivos_pendientes_subir.length > 0) {
+                f.archivos_pendientes_subir.forEach((file: File) => {
+                    archivosUnicosParaSubir.set(file.name, file);
+                });
+            }
+            if (f.documentos_guardados && f.documentos_guardados.length > 0) {
+                documentosYaGuardadosEnModal = [...f.documentos_guardados];
+            }
+        });
+        if (archivosUnicosParaSubir.size > 0) {
+            archivosUnicosParaSubir.forEach((file: File) => {
+                if (!documentosYaGuardadosEnModal.some(d => (d.name || d.nombre_archivo) === file.name)) {
+                    documentosYaGuardadosEnModal.push({
+                        name: file.name,
+                        nombre_archivo: file.name,
+                        id_item_raiz: idRaizExistente,
+                        esNuevo: false
+                    });
+                }
+                const formData = new FormData();
+                formData.append('documento', file);
+                this.eventosService.uploadItemDocumento(
+                    formData,
+                    this.idEvento,
+                    idRaizExistente,
+                    this.idPresupuestoActivo || 0
+                ).subscribe({
+                    next: () => console.log(`✅ Archivo [${file.name}] subido y vinculado a item raíz: ${idRaizExistente}`),
+                    error: (err) => console.error(`❌ Error subiendo adjunto [${file.name}]:`, err)
+                });
+            });
+        }
+
+        // 4. ELIMINAR LA FILA MOLDE ORIGINAL
+        this.bloqueParaCostos.items.splice(indexOriginal, 1);
+
+        // 5. INSERTAR CADA UNO DE LOS NUEVOS DESGLOSES
+        filasDesdeModal.forEach((f, i) => {
+            const fechaIniObj = parsearFechaLocal(f.fe_inicio || f.fe_detalle_proveedor);
+            const fechaFinObj = parsearFechaLocal(f.fe_fin || f.fe_detallefinal_proveedor) || fechaIniObj;
+            const strIni = formatearAStringYMD(fechaIniObj);
+            const strFin = formatearAStringYMD(fechaFinObj);
+            const metaCosto = f.costo_detalle_propio ? { ...f.costo_detalle_propio } : {};
+            metaCosto.documentos_asociados = documentosYaGuardadosEnModal.map(d => ({
+                id_doc: d.id_doc,
+                name: d.name || d.nombre_archivo
+            }));
+
+            const nuevoItem = {
+                ...this.itemParaCostos,
+                id_presupuesto_item: null,
+                id_item_raiz: idRaizExistente,
+                de_serv: f.nuevo_proveedor || this.itemParaCostos.de_serv,
+                de_proveedor: f.nuevo_detalle || this.itemParaCostos.de_proveedor,
+                co_serv: f.co_serv !== undefined ? f.co_serv : this.itemParaCostos.co_serv,
+                co_maestro: f.co_maestro !== undefined ? f.co_maestro : '',
+                nu_personas: f.nu_pax,
+                nu_pax_original: f.nu_pax,
+                nu_servicios: f.nu_servicios,
+                fe_inicio: fechaIniObj,
+                fe_fin: fechaFinObj,
+                fe_detalle_proveedor: strIni,
+                fe_detallefinal_proveedor: strFin,
+                fe_rango: this.generarTextoRango(fechaIniObj, fechaFinObj),
+                mo_unitario_afec: f.uAfec,
+                mo_unitario_inafec: f.uInaf,
+                mo_total_afec: f.tAfec,
+                mo_total_inafec: f.tInaf,
+                mo_igv: f.igv,
+                isIgvManual: false,
+                _editandoIgv: false,
+                _igvTexto: undefined,
+                mo_otros: f.otros,
+                mo_servicio: f.servicio,
+                mo_tarifa_total: f.total - (f.servicio || 0) - (f.mo_tot_fee || 0),
+                mo_total: f.total,
+                costo_detalle_propio: metaCosto,
+                documentos_guardados: documentosYaGuardadosEnModal,
+                tieneCostosDetallados: true,
+                isNew: true,
+                selected: false
+            };
+
+            this.bloqueParaCostos.items.splice(indexOriginal + i, 0, nuevoItem);
+            this.calcular(nuevoItem, this.bloqueParaCostos, 'otro');
+        });
+
+        // 6. ACTUALIZAR ESTADOS Y CERRAR
+        this.bloqueParaCostos.isSaved = false;
+        this.showModalCostos = false;
+        this.itemParaCostos = null;
+        this.cdr.detectChanges();
+
+        // 7. CONFIRMACIÓN VISUAL
+        Swal.fire({
+            icon: 'success',
+            title: 'Costos Aplicados',
+            text: `Se actualizaron las fechas, montos y documentos adjuntos del presupuesto.`,
+            timer: 1500,
+            showConfirmButton: false
+        });
+    }
+
+    // 1. Añade esta variable al inicio de la clase
+    isDragging = false;
+
+    // 2. Añade estos 3 métodos para el Drag & Drop
+    onDragOver(event: DragEvent) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.isDragging = true;
+    }
+
+    onDragLeave(event: DragEvent) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.isDragging = false;
+    }
+
+    onFileDropped(event: DragEvent) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.isDragging = false;
+        
+        const files = event.dataTransfer?.files;
+        if (files && files.length > 0) {
+            for (let i = 0; i < files.length; i++) {
+                this.procesarArchivoSeleccionado(files[i]);
+            }
+        }
+    }
+
+    // 3. Centralizamos la lógica de selección (para que funcione con Examinar y Drop)
+    procesarArchivoSeleccionado(file: File) {
+        const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png'];
+        const fileExtension = file.name.split('.').pop()?.toLowerCase();
+        if (fileExtension && allowedExtensions.includes(fileExtension)) {
+            const yaExiste = this.formOrden.archivos.some(f => f.name === file.name && f.size === file.size);
+            if (!yaExiste) {
+                this.formOrden.archivos.push(file);
+                this.formOrden.nombreArchivo = file.name; 
+                this.cdr.detectChanges();
+            }
+        } else {
+            Swal.fire('Archivo no permitido', `El archivo "${file.name}" no es PDF, JPG o PNG`, 'error');
+        }
+    }
+
+    abrirModalResumen() {
+    const items = this.recolectarTodosLosItems();
+    const opActual = this.opcionesPresupuesto.find(o => o.id_presupuesto === this.idPresupuestoActivo);
+
+    let gAfec = 0;
+    let gInaf = 0;
+    let gIgv = 0;
+    let gFeeBase = 0;
+    let gFeeIgv = 0;
+    let gTotal = 0;
+
+    items.forEach((it: any) => {
+      gAfec += Number(it.mo_total_afec) || 0;
+      gInaf += Number(it.mo_total_inafec) || 0;
+      gIgv += Number(it.mo_igv) || 0;
+      gFeeBase += Number(it.mo_fee) || 0;
+      gFeeIgv += Number(it.mo_igv_fee) || 0;
+      gTotal += Number(it.mo_total) || 0;
+    });
+
+    this.resumenOpcionActual = {
+      titulo: opActual?.de_nombre_opcion || this.nombreOpcionInput || 'OPCIÓN ACTUAL',
+      totalInafecta: this.round(gInaf),
+      totalAfecta: this.round(gAfec + gFeeBase),
+      totalIgv: this.round(gIgv + gFeeIgv),
+      totalGeneral: this.round(gTotal)
+    };
+
+    this.isModalResumenOpen = true;
+    this.cdr.detectChanges();
+  }
+
+  getConnectedRowLists(): string[] {
+    return this.poolGrupos.map((_, idx) => `tbody-bloque-${idx}`);
+  }
+
+  onDropBloque(event: CdkDragDrop<any[]>) {
+    if (this.esModoLectura()) return;
+    if (event.previousIndex === event.currentIndex) return;
+
+    moveItemInArray(this.poolGrupos, event.previousIndex, event.currentIndex);
+
+    // Si algún bloque todavía tiene ítems nuevos sin guardar en BD, marcamos cambio pendiente
+    const tieneItemsSinId = this.poolGrupos.some(b => b.items.some((it: any) => !it.id_presupuesto_item));
+    if (tieneItemsSinId) {
+      this.poolGrupos.forEach(b => (b.isSaved = false));
+    }
+
+    this.persistirOrdenBatch(true);
+    this.cdr.detectChanges();
   }
 
   verPresupuestosActuales() { this.router.navigate(['/eventos', this.idEvento]); }

@@ -1,19 +1,27 @@
 <div class="content-container py-3">
-    <!-- Header -->
+    <!-- Header con Recuadro de Total -->
     <div class="d-flex align-items-center border-bottom pb-2 mb-4">
         <button class="btn btn-xs btn-outline-secondary me-3 shadow-sm" (click)="volver()">
             <i class="fa-solid fa-arrow-left"></i>
         </button>
-        <div>
-            <h2 class="main-title mb-0 text-uppercase">Historial de Órdenes de Pago</h2>
-            <small class="text-muted">Evento ID: {{ idEvento }}</small>
+        <div class="d-flex align-items-center flex-grow-1">
+            <div>
+                <h2 class="main-title mb-0 text-uppercase">Historial de Órdenes de Servicio</h2>
+                <small class="text-muted">Evento ID: {{ idEvento }}</small>
+            </div>
+
+            <!-- RECUADRO DE TOTAL GENERAL -->
+            <div class="ms-4 p-2 px-3 bg-success bg-opacity-10 border border-success rounded-3 shadow-sm animate__animated animate__fadeIn">
+                <span class="x-small d-block text-success fw-bold text-uppercase" style="font-size: 9px;">Total Acumulado Órdenes</span>
+                <span class="h4 mb-0 fw-bold text-dark">{{ getGranTotal() | number:'1.2-2' }} <small style="font-size: 12px;">USD</small></span>
+            </div>
         </div>
     </div>
 
     <!-- Spinner de carga -->
     <div *ngIf="cargando" class="text-center py-5">
         <div class="spinner-border text-primary" role="status"></div>
-        <p class="mt-2 text-muted">Buscando órdenes...</p>
+        <p class="mt-2 text-muted">Buscando órdenes y documentos...</p>
     </div>
 
     <!-- Tabla de Órdenes -->
@@ -21,38 +29,80 @@
         <table class="table table-hover mb-0">
             <thead class="bg-dark text-white">
                 <tr>
-                    <th class="ps-4 py-3">N° ORDEN</th>
-                    <th class="py-3">FECHA EMISIÓN</th>
-                    <th class="py-3">N° FACTURA</th>
+                    <th class="py-3 ps-4">FECHA EMISIÓN</th>
+                    <th class="py-3">N° ORDEN CLIENTE</th>
                     <th class="py-3 text-end">MONTO TOTAL</th>
+                    <th class="py-3 text-center">DOCUMENTOS ADJUNTOS</th>
                     <th class="py-3 text-center">ESTADO</th>
                     <th class="py-3 text-center pe-4">ACCIONES</th>
                 </tr>
             </thead>
             <tbody>
                 <tr *ngFor="let orden of ordenes" class="align-middle">
-                    <td class="ps-4 fw-bold text-primary">{{ parsearMeta(orden, 'ORDEN') }}</td>
-                    <td>{{ parsearMeta(orden, 'FECHA') }}</td>
-                    <td><span class="badge bg-light text-dark border">{{ parsearMeta(orden, 'FACTURA') }}</span></td>
+                    <td class="ps-4">{{ parsearMeta(orden, 'FECHA') }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ orden.nu_orden_cl || parsearMeta(orden, 'FACTURA') }}</span></td>
                     <td class="text-end fw-bold text-success fs-6">{{ calcularTotal(orden) | number:'1.2-2' }} USD</td>
+                    
+                    <!-- COLUMNA DOCUMENTOS CON TOOLTIP DESPLEGABLE -->
+                    <td class="text-center">
+                        <div class="d-flex justify-content-center align-items-center gap-3">
+                            
+                            <!-- CONTENEDOR CON HOVER ESTABLE -->
+                            <div class="position-relative doc-icon-container">
+                                <span class="d-inline-block">
+                                    <i class="fa-solid fa-folder-tree fs-4 pointer transition-all" 
+                                       [ngClass]="(orden.mis_documentos && orden.mis_documentos.length > 0) ? 'text-primary' : 'text-muted opacity-25'">
+                                    </i>
+                                </span>
+                                
+                                <!-- TOOLTIP CON LOS DOCUMENTOS -->
+                                <div class="custom-docs-tooltip shadow-lg animate__animated animate__fadeIn" *ngIf="orden.mis_documentos && orden.mis_documentos.length > 0">
+                                    <div class="tooltip-header bg-dark text-white p-2 x-small fw-bold">
+                                        <i class="fa-solid fa-paperclip me-1"></i> ADJUNTOS ({{orden.mis_documentos.length}})
+                                    </div>
+                                    <div class="docs-list" style="max-height: 200px; overflow-y: auto;">
+                                        <div *ngFor="let doc of orden.mis_documentos" 
+                                             (click)="verDocumento(doc, orden)"
+                                             class="doc-item d-flex align-items-center p-2 border-bottom pointer">
+                                            <i [class]="getIconoArchivo(doc.name)" class="me-2"></i>
+                                            <span class="x-micro text-dark text-truncate" style="max-width: 160px;">{{ doc.name }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Botón para adjuntar más -->
+                            <div class="upload-btn-wrapper">
+                                <input type="file" #fileInput hidden (change)="onFileSelected($event, orden)" accept=".pdf,.jpg,.png,.jpeg">
+                                <i class="fa-solid fa-circle-plus text-success fs-5 pointer hover-scale" 
+                                   (click)="fileInput.click()" 
+                                   title="Adjuntar nuevo archivo"></i>
+                            </div>
+                        </div>
+                    </td>
+
                     <td class="text-center">
                         <span class="badge bg-success-subtle text-success border border-success px-3 rounded-pill">PROCESADA</span>
                     </td>
+
+                    <!-- COLUMNA ACCIONES -->
                     <td class="text-center pe-4">
-                        <div class="btn-group shadow-sm rounded-3 overflow-hidden">
+                        <div class="btn-group shadow-sm rounded-3 overflow-hidden border">
                             <button class="btn btn-sm btn-dark px-3" (click)="abrirOrden(orden)" title="Ver Detalle">
                                 <i class="fa-solid fa-eye"></i>
                             </button>
-                            <button class="btn btn-sm btn-outline-success" (click)="exportarExcel(orden)" title="Exportar Excel">
+                            <button class="btn btn-sm btn-white text-success border-start" (click)="exportarExcel(orden)" title="Exportar Excel">
                                 <i class="fa-solid fa-file-excel"></i>
                             </button>
-                            <button class="btn btn-sm btn-outline-primary" (click)="enviarEmail(orden)" title="Enviar Email">
+                            <button class="btn btn-sm btn-white text-primary border-start" (click)="enviarEmail(orden)" title="Enviar Email">
                                 <i class="fa-solid fa-envelope"></i>
                             </button>
                         </div>
                     </td>
                 </tr>
-                <tr *ngIf="ordenes.length === 0">
+
+                <!-- Estado vacío -->
+                <tr *ngIf="ordenes.length === 0 && !cargando">
                     <td colspan="6" class="text-center py-5 text-muted">
                         <i class="fa-solid fa-folder-open fa-3x mb-3 opacity-25"></i>
                         <p class="h5">No se encontraron órdenes para este evento.</p>
@@ -63,16 +113,15 @@
     </div>
 </div>
 
-<!-- MODAL DE DETALLE DE ORDEN -->
+<!-- MODAL DE DETALLE DE LA ORDEN -->
 <div class="modal-backdrop-blur" *ngIf="isModalOpen" (click)="cerrarModal()">
     <div class="modal-card modal-xl shadow-lg animate__animated animate__fadeInUp animate__faster" (click)="$event.stopPropagation()">
         <div class="modal-header-custom d-flex justify-content-between align-items-center bg-dark text-white p-3">
-            <h5 class="mb-0 fw-bold"><i class="fa-solid fa-file-invoice-dollar me-2"></i> DETALLE DE ORDEN DE PAGO</h5>
+            <h5 class="mb-0 fw-bold"><i class="fa-solid fa-file-invoice-dollar me-2"></i> DETALLE DE ORDEN DE SERVICIO</h5>
             <button class="btn-close btn-close-white" (click)="cerrarModal()"></button>
         </div>
         
         <div class="modal-body p-0 bg-white" style="max-height: 75vh; overflow-y: auto;">
-            <!-- Reutilizamos el visor de presupuesto -->
             <app-evento-presupuesto 
                 [dataInicial]="ordenSeleccionada.detallePresupuesto || ordenSeleccionada.DETALLEPRESUPUESTO"
                 [cabecera]="ordenSeleccionada">
@@ -87,6 +136,31 @@
                 <i class="fa-solid fa-envelope me-2"></i> EMAIL
             </button>
             <button class="btn btn-secondary px-4" (click)="cerrarModal()">CERRAR</button>
+        </div>
+    </div>
+</div>
+
+<!-- VISOR MODAL DE DOCUMENTOS -->
+<div class="visor-overlay animate__animated animate__fadeIn" *ngIf="visorVisible">
+    <div class="visor-card shadow-lg">
+        <div class="visor-header d-flex justify-content-between align-items-center p-2 bg-dark text-white">
+            <span class="small fw-bold text-truncate me-3">
+                <i class="fa-solid fa-eye me-2 text-info"></i>{{ docSeleccionadoNombre }}
+            </span>
+            <button class="btn btn-xs btn-danger px-3 rounded-pill" (click)="cerrarVisor()">
+                <i class="fa-solid fa-xmark me-1"></i> CERRAR
+            </button>
+        </div>
+
+        <div class="visor-body bg-light h-100">
+            <iframe *ngIf="docSeleccionadoNombre.toLowerCase().endsWith('.pdf')" 
+                    [src]="docSeleccionadoUrl | safeUrl" 
+                    width="100%" height="100%" style="border:none; min-height: 80vh;">
+            </iframe>
+            
+            <div class="text-center p-4" *ngIf="!docSeleccionadoNombre.toLowerCase().endsWith('.pdf')">
+                <img [src]="docSeleccionadoUrl" class="img-fluid rounded shadow-sm" style="max-height: 80vh;">
+            </div>
         </div>
     </div>
 </div>

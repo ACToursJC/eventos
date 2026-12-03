@@ -28,10 +28,23 @@
         <label class="x-small fw-bold text-muted ps-2">HASTA</label>
         <input type="date" class="form-control form-control-sm" [(ngModel)]="filterFechaFin" (change)="aplicarFiltros()">
       </div>
-      <div class="col-md-2">
-        <button class="btn btn-sm btn-outline-secondary w-100 fw-bold" (click)="limpiarFiltros()">
-          <i class="fas fa-eraser me-2"></i>Limpiar
-        </button>
+      <div class="col-md-4">
+        <div class="d-flex gap-2">
+          <button class="btn btn-sm btn-outline-secondary fw-bold flex-fill" (click)="limpiarFiltros()">
+            <i class="fas fa-eraser me-1"></i>Limpiar
+          </button>
+          <button class="btn btn-sm btn-success fw-bold flex-fill" 
+                  [disabled]="eventosFiltrados.length === 0 || cargandoConsolidado"
+                  (click)="exportarConsolidadoDirectoExcel()"
+                  title="Exportar consolidado de Cotización 1 a Excel">
+            <i class="fa-solid fa-file-excel me-1"></i>Excel
+          </button>
+          <button class="btn btn-sm btn-primary fw-bold flex-fill" 
+                  [disabled]="eventosFiltrados.length === 0 || cargandoConsolidado"
+                  (click)="abrirModalConsolidado()">
+            <i class="fa-solid fa-layer-group me-1"></i>Ver Consolidado
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -97,5 +110,178 @@
 <div class="modal-backdrop-blur" *ngIf="isModalOpen">
   <div class="modal-card shadow-lg animate__animated animate__zoomIn animate__faster">
     <app-evento-form [data]="eventoParaEditar" (onSave)="procesarGuardado($event)" (onCancel)="isModalOpen = false"></app-evento-form>
+  </div>
+</div>
+
+<!-- MODAL CONSOLIDADO DE EVENTO (90% ANCHO x 90% ALTO) -->
+<!-- MODAL CONSOLIDADO DE EVENTO (90% ANCHO x 90% ALTO - VISTA EJECUTIVA) -->
+<div class="modal-backdrop-blur" *ngIf="isConsolidadoModalOpen" (click)="cerrarModalConsolidado()">
+  <div class="modal-consolidado-90 shadow-lg animate__animated animate__zoomIn animate__faster" (click)="$event.stopPropagation()">
+    
+    <!-- CABECERA FIJA DEL MODAL -->
+    <div class="consolidado-header">
+      <div class="d-flex align-items-center gap-3">
+        <div class="header-icon-badge">
+          <i class="fa-solid fa-chart-pie"></i>
+        </div>
+        <div>
+          <h5 class="mb-0 fw-bold text-uppercase tracking-wide">
+            Consolidado Ejecutivo: {{ tituloConsolidado }}
+          </h5>
+          <div class="d-flex flex-wrap gap-3 small opacity-75 mt-1">
+            <span><i class="fa-regular fa-file-lines me-1"></i>Base: Cotización 1</span>
+            <span><i class="fa-solid fa-building-user me-1"></i>{{ resumenConsolidado.totalClientes }} Cliente(s) / Federación(es)</span>
+            <span><i class="fa-solid fa-list-check me-1"></i>{{ resumenConsolidado.totalItems }} Servicio(s)</span>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-sm btn-outline-light border-0 rounded-circle" (click)="cerrarModalConsolidado()" title="Cerrar">
+        <i class="fa-solid fa-xmark fs-5"></i>
+      </button>
+    </div>
+
+    <!-- CUERPO SCROLLEABLE SEPARADO POR CLIENTE -->
+    <div class="consolidado-body">
+      <div *ngFor="let cl of consolidadoPorCliente; let i = index" class="card exec-client-card mb-4">
+        
+        <!-- Banner Sobrio por Cliente / Federación -->
+        <div class="cliente-section-header px-3 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2"
+             [class.cliente-alt]="i % 2 === 1">
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <span class="client-index-pill">{{ i + 1 }}</span>
+            <i class="fa-solid fa-flag text-secondary"></i>
+            <span class="fw-bold text-dark text-uppercase">{{ cl.cliente }}</span>
+            <span class="exec-meta-chip">
+              <i class="fa-regular fa-calendar-check me-1"></i>{{ cl.de_nombre_evento }}
+            </span>
+            <span class="exec-meta-chip">
+              <i class="fa-solid fa-tag me-1"></i>{{ cl.nombre_opcion }}
+            </span>
+          </div>
+          <div class="d-flex align-items-center gap-3 small text-secondary">
+            <span><i class="fa-solid fa-users me-1"></i><strong>Pax:</strong> {{ cl.nu_pax }}</span>
+            <span><i class="fa-solid fa-receipt me-1"></i><strong>Invoice:</strong> {{ cl.de_invoice }}</span>
+            <span class="client-total-chip">
+              <i class="fa-solid fa-coins me-1"></i>Total Cliente: <strong>$ {{ cl.total_general | number:'1.2-2' }}</strong>
+            </span>
+          </div>
+        </div>
+
+        <!-- Tabla Ejecutiva de Servicios -->
+        <div class="table-responsive bg-white">
+          <table class="table table-hover table-sm align-middle mb-0 exec-table">
+            <thead>
+              <tr>
+                <th>Categoría</th>
+                <th>Servicio / Alojamiento</th>
+                <th class="text-center">Pax</th>
+                <th class="text-center">Serv.</th>
+                <th>Detalle / Fechas</th>
+                <th class="text-end">U. Afec</th>
+                <th class="text-end">T. Afec</th>
+                <th class="text-end">U. Inaf</th>
+                <th class="text-end">T. Inaf</th>
+                <th class="text-end">IGV</th>
+                <th class="text-end">Otros</th>
+                <th class="text-end">Serv. Adic</th>
+                <th class="text-end col-highlight-soft">Tarifa</th>
+                <th class="text-end">Fee Base</th>
+                <th class="text-end">IGV Fee</th>
+                <th class="text-end col-highlight-soft">Total Fee</th>
+                <th class="text-end col-highlight-total">TOTAL USD</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngIf="cl.items.length === 0">
+                <td colspan="17" class="text-center text-muted py-4 fst-italic">
+                  <i class="fa-regular fa-folder-open me-2"></i>Este cliente no tiene servicios registrados en su Cotización 1.
+                </td>
+              </tr>
+              <tr *ngFor="let it of cl.items">
+                <td class="x-small text-secondary text-nowrap">
+                  <i [class]="getIconoCategoria(it.de_grupo)" class="me-1"></i>
+                  <span class="fw-semibold">{{ it.de_grupo || 'SIN GRUPO' }}</span>
+                  <span class="text-muted"> / {{ it.de_subgrupo || 'GENERAL' }}</span>
+                </td>
+                <td class="fw-semibold text-dark">{{ it.de_serv || '-' }}</td>
+                <td class="text-center tabular-nums">{{ it.nu_personas }}</td>
+                <td class="text-center tabular-nums">{{ it.nu_servicios }}</td>
+                <td class="x-small text-secondary">
+                  <div class="text-dark">{{ it.de_proveedor || '-' }}</div>
+                  <div class="text-muted mt-1" *ngIf="it.fe_rango">
+                    <i class="fa-regular fa-calendar me-1"></i>{{ it.fe_rango }}
+                  </div>
+                </td>
+                <td class="text-end tabular-nums">{{ it.mo_unitario_afec | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ it.mo_total_afec | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ it.mo_unitario_inafec | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ it.mo_total_inafec | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ it.mo_igv | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ (it.mo_otros || 0) | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ (it.mo_servicio || 0) | number:'1.2-2' }}</td>
+                <td class="text-end fw-semibold col-highlight-soft tabular-nums">{{ it.mo_tarifa_total | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ it.mo_fee | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ it.mo_igv_fee | number:'1.2-2' }}</td>
+                <td class="text-end fw-semibold col-highlight-soft tabular-nums">{{ it.mo_tot_fee | number:'1.2-2' }}</td>
+                <td class="text-end fw-bold col-highlight-total tabular-nums">{{ it.mo_total | number:'1.2-2' }}</td>
+              </tr>
+            </tbody>
+            <tfoot *ngIf="cl.items.length > 0">
+              <tr class="exec-subtotal-row">
+                <td colspan="6" class="text-end text-uppercase">Sub-total {{ cl.cliente }}:</td>
+                <td class="text-end tabular-nums">{{ cl.total_afecto | number:'1.2-2' }}</td>
+                <td></td>
+                <td class="text-end tabular-nums">{{ cl.total_inafecto | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ cl.total_igv | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ cl.total_otros | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ cl.total_servicio | number:'1.2-2' }}</td>
+                <td class="text-end col-highlight-soft tabular-nums">{{ cl.total_tarifa | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ cl.total_fee_base | number:'1.2-2' }}</td>
+                <td class="text-end tabular-nums">{{ cl.total_igv_fee | number:'1.2-2' }}</td>
+                <td class="text-end col-highlight-soft tabular-nums">{{ cl.total_fee | number:'1.2-2' }}</td>
+                <td class="text-end col-highlight-total tabular-nums">{{ cl.total_general | number:'1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- BARRA HORIZONTAL INFERIOR FIJA -->
+    <div class="consolidado-footer-bar">
+      <!-- IZQUIERDA: EXPORTACIÓN -->
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-success fw-semibold px-3" (click)="exportarConsolidadoExcel()">
+          <i class="fa-solid fa-file-excel me-2"></i>Exportar Excel
+        </button>
+        <button class="btn btn-sm btn-outline-danger fw-semibold px-3" (click)="exportarConsolidadoPdf()">
+          <i class="fa-solid fa-file-pdf me-2"></i>Exportar PDF
+        </button>
+      </div>
+
+      <!-- DERECHA: TOTALES CONSOLIDADOS -->
+      <div class="d-flex flex-wrap align-items-center gap-4">
+        <div class="footer-kpi-box">
+          <span class="footer-kpi-label"><i class="fa-solid fa-receipt me-1"></i>TOTAL TARIFA</span>
+          <span class="footer-kpi-value text-dark tabular-nums">$ {{ resumenConsolidado.totalTarifa | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="footer-kpi-box border-start ps-4">
+          <span class="footer-kpi-label"><i class="fa-solid fa-percent me-1"></i>TOTAL FEE (INC. IGV)</span>
+          <span class="footer-kpi-value text-secondary tabular-nums">$ {{ resumenConsolidado.totalFee | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="footer-kpi-box border-start ps-4" *ngIf="resumenConsolidado.totalServicio > 0">
+          <span class="footer-kpi-label"><i class="fa-solid fa-concierge-bell me-1"></i>TOTAL SERVICIO</span>
+          <span class="footer-kpi-value text-secondary tabular-nums">$ {{ resumenConsolidado.totalServicio | number:'1.2-2' }}</span>
+        </div>
+
+        <div class="footer-kpi-box footer-kpi-total border-start ps-4">
+          <span class="footer-kpi-label"><i class="fa-solid fa-sack-dollar me-1"></i>TOTAL GENERAL (CON FEE)</span>
+          <span class="footer-kpi-value text-dark tabular-nums">$ {{ resumenConsolidado.totalGeneral | number:'1.2-2' }}</span>
+        </div>
+      </div>
+    </div>
+
   </div>
 </div>

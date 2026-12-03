@@ -157,3 +157,55 @@
     background-color: #343a40;
     border: none;
 }
+
+/* Contenedor del icono */
+.doc-icon-container {
+    padding: 10px; /* Aumentamos el área de detección */
+    margin: -10px; /* Compensamos el padding para no mover los elementos vecinos */
+    display: inline-block;
+}
+
+/* Mostrar tooltip al pasar por el contenedor */
+.doc-icon-container:hover .custom-docs-tooltip {
+    display: block;
+}
+
+.custom-docs-tooltip {
+    display: none;
+    position: absolute;
+    bottom: 80%; /* Lo acercamos un poco más al icono */
+    left: 50%;
+    transform: translateX(-50%);
+    background: white;
+    min-width: 220px;
+    z-index: 1000;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    margin-bottom: 5px;
+}
+
+/* EL PUENTE INVISIBLE: Esto evita que el tooltip se cierre al mover el mouse */
+.custom-docs-tooltip::after {
+    content: "";
+    position: absolute;
+    top: 100%; /* Empieza justo donde termina el tooltip hacia abajo */
+    left: 0;
+    width: 100%;
+    height: 20px; /* Altura suficiente para cubrir el hueco hasta el icono */
+    background: transparent; /* Invisible */
+}
+
+.doc-item {
+    cursor: pointer;
+    transition: background 0.2s;
+    font-size: 10px;
+    text-align: left;
+}
+
+.doc-item:hover {
+    background-color: #f0f4f8;
+    color: #0d6efd;
+}
+
+.x-micro { font-size: 10px; }

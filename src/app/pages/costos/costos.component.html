@@ -1,0 +1,377 @@
+<div class="modal-overlay-blur">
+    <!-- MODAL PRINCIPAL FIJADO AL 80% DE ALTO CON FLEXBOX VERTICAL -->
+    <div class="modal-card-large shadow-lg animate__animated animate__fadeInDown animate__faster" 
+         style="height: 80vh; max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; width: 95%; max-width: 1450px;">
+        
+        <!-- HEADER FIJO -->
+        <div class="modal-header-custom flex-shrink-0">
+            <span><i class="fa-solid fa-calculator me-2"></i>CONFIGURACIÓN DE COSTOS Y MÁRGENES</span>
+            <button class="btn-close-white" (click)="cerrar.emit()"></button>
+        </div>
+
+        <!-- CUERPO CON SCROLLBAR EXCLUSIVO (flex-grow: 1; overflow-y: auto) -->
+        <div class="modal-body p-3 bg-white flex-grow-1" style="overflow-y: auto; overflow-x: hidden; min-height: 0;">
+            
+            <!-- CABECERA MAESTRA -->
+            <div class="card p-3 mb-4 border-0 bg-light shadow-sm">
+                <div class="row g-3">
+                    <!-- COLUMNA IZQUIERDA: OPERADOR Y PROVEEDOR -->
+                    <div class="col-md-4">
+                        <!-- CAMPO OPERADOR -->
+                        <div class="input-group-custom mb-3 dropdown-container">
+                            <label>OPERADOR</label>
+                            <div class="d-flex align-items-center position-relative w-100">
+                                <input type="text" 
+                                    [(ngModel)]="datosCabecera.operador" 
+                                    (input)="operadorEsManual ? buscarOperadorManual(datosCabecera.operador) : null" 
+                                    (focus)="operadorEsManual ? (showDropdownOperador = true) : null"
+                                    [readonly]="!operadorEsManual" 
+                                    [class.bg-white]="operadorEsManual"
+                                    [class.text-primary]="!operadorEsManual"
+                                    class="fw-bold w-100" 
+                                    placeholder="Buscar operador...">
+                                
+                                <button *ngIf="!operadorEsManual" 
+                                        class="btn-edit-inline" 
+                                        (click)="operadorEsManual = true; datosCabecera.operador = ''; datosCabecera.co_maestro = ''"
+                                        title="Cambiar operador">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                            </div>
+                            
+                            <div class="custom-dropdown-list shadow-lg" *ngIf="showDropdownOperador && filteredOperadores.length > 0">
+                                <div class="dropdown-option" *ngFor="let op of filteredOperadores" (click)="seleccionarOperador(op)">
+                                    <i class="fa-solid fa-building-user me-2 text-success"></i>
+                                    <div class="d-flex flex-column">
+                                        <span class="fw-bold">{{ op.de_serv }}</span>
+                                        <small class="text-muted" style="font-size: 10px;">CÓDIGO: {{ op.co_maestro }}</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- CAMPO HOTEL O SERVICIO (UNIFICADO) -->
+                        <div class="input-group-custom dropdown-container">
+                            <label>{{ tipo === 'hotel' ? 'HOTEL' : 'SERVICIO' }}</label>
+                            <div class="d-flex align-items-center position-relative w-100">
+                                <input type="text" 
+                                    [(ngModel)]="datosCabecera.proveedor" 
+                                    (input)="proveedorEsManual ? buscarServicioManual(datosCabecera.proveedor) : null" 
+                                    (focus)="proveedorEsManual ? (showDropdownProv = true) : null"
+                                    [readonly]="!proveedorEsManual"
+                                    [class.bg-white]="proveedorEsManual"
+                                    [class.text-primary]="!proveedorEsManual"
+                                    class="fw-bold w-100" 
+                                    placeholder="Buscar en catálogo...">
+                                
+                                <button *ngIf="!proveedorEsManual" 
+                                        class="btn-edit-inline" 
+                                        (click)="proveedorEsManual = true; datosCabecera.proveedor = ''; datosCabecera.co_serv = ''"
+                                        title="Cambiar hotel/servicio">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </button>
+                            </div>
+                            
+                            <div class="custom-dropdown-list shadow-lg" *ngIf="showDropdownProv && filteredProveedores.length > 0">
+                                <div class="dropdown-option" *ngFor="let t of filteredProveedores" (click)="seleccionarServicio(t)">
+                                    <i class="fa-solid fa-circle-info me-2 text-primary"></i>
+                                    <div class="d-flex flex-column">
+                                        <span class="fw-bold">{{ t.de_serv }}</span>
+                                        <small class="text-muted" style="font-size: 10px;">CÓDIGO: {{ t.co_serv }}</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLUMNA CENTRAL: HORAS -->
+                    <div class="col-md-3 mt-4">
+                        <div class="row mt-3 animate__animated animate__fadeIn" *ngIf="tipo === 'hotel'">
+                            <div class="col-md-6">
+                                <div class="input-group-custom">
+                                    <label>HORA CHECK IN</label>
+                                    <input type="text" 
+                                        [value]="mostrarHora(datosCabecera.ho_check_in)" 
+                                        (input)="onTimeInput($event, 'ho_check_in')"
+                                        (focus)="$event.target.select()"
+                                        (click)="$event.target.select()"
+                                        placeholder="HH:mm"
+                                        class="text-center fw-bold" 
+                                        maxlength="5">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="input-group-custom">
+                                    <label>HORA CHECK OUT</label>
+                                    <input type="text" 
+                                        [value]="mostrarHora(datosCabecera.ho_check_out)" 
+                                        (input)="onTimeInput($event, 'ho_check_out')"
+                                        (focus)="$event.target.select()"
+                                        (click)="$event.target.select()"
+                                        placeholder="HH:mm"
+                                        class="text-center fw-bold" 
+                                        maxlength="5">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- COLUMNA DERECHA: BOTONES TIPO -->
+                    <div class="col-md-5 d-flex align-items-center justify-content-end">
+                        <div class="d-flex gap-2 w-100">
+                            <button [class.btn-selected]="tipo === 'hotel'" class="btn-type-toggle-flex" (click)="cambiarTipo('hotel')">
+                                <i class="fa-solid fa-hotel me-2"></i>HOTEL
+                            </button>
+                            <button [class.btn-selected]="tipo === 'servicio'" class="btn-type-toggle-flex" (click)="cambiarTipo('servicio')">
+                                <i class="fa-solid fa-bell-concierge me-2"></i>SERVICIO
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOTONERA PARÁMETROS -->
+            <div class="row g-3 mb-4 animate__animated animate__fadeIn" *ngIf="tipo === 'hotel'">
+                <div class="col-md-7">
+                    <div class="card h-100 border shadow-sm p-2 bg-light">
+                        <p class="x-small fw-bold text-muted mb-2 ps-1 text-uppercase">Añadir desglose por habitación:</p>
+                        <div class="d-flex flex-wrap gap-1">
+                            <button *ngFor="let hab of botonesHabitacion" (click)="agregarBloque(hab)" class="btn-room-option">+ {{ hab }}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-5">
+                    <div class="card h-100 border shadow-sm p-2 bg-white">
+                        <p class="x-small fw-bold text-dark mb-2 ps-1 text-uppercase">Parámetros de Venta Globales:</p>
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <div class="input-group-custom">
+                                    <label>% SERVICIO</label>
+                                    <input type="number" [(ngModel)]="pctServicioGlobal" (input)="recalcularTodo()" step="0.01">
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="input-group-custom">
+                                    <label>% IGV COSTO</label>
+                                    <input type="number" [(ngModel)]="pctIgvCostosGlobal" (input)="recalcularTodo()">
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="input-group-custom">
+                                    <label>% IGV CLIENTE</label>
+                                    <input type="number" [(ngModel)]="pctIgvClienteGlobal" (input)="recalcularTodo()">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BLOQUES -->
+            <div *ngFor="let b of bloquesCostos; let i = index" class="card mb-4 border-0 shadow-sm animate__animated animate__fadeInUp">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-1">
+                    <span class="x-small fw-bold">
+                        <i class="fa-solid" [ngClass]="tipo === 'hotel' ? 'fa-bed' : 'fa-concierge-bell'"></i> 
+                        CONFIGURACIÓN: {{ b.label }}
+                    </span>
+                    <i class="fa-solid fa-trash-can text-danger pointer" (click)="eliminarBloque(i)"></i>
+                </div>
+                
+                <div class="card-body p-3 border">
+                    <!-- CABECERA DEL BLOQUE -->
+                    <div class="row g-2 mb-3 align-items-end">
+                        <div class="col-md-1"><div class="input-group-custom"><label>{{ tipo === 'hotel' ? 'Hab.' : 'Pax' }}</label><input type="number" [(ngModel)]="b.pax" (input)="recalcular(i)" class="text-center fw-bold"></div></div>
+                        <div class="col-md-4">
+                            <div class="input-group-custom position-relative pointer" 
+                                (click)="abrirCalendarioBloque(i)">
+                                <label>Fechas</label>
+                                <input type="text" 
+                                    [id]="'picker-' + i" 
+                                    class="range-picker-input" 
+                                    placeholder="Seleccionar rango de fechas..." 
+                                    readonly>
+                                <i class="fa-solid fa-calendar-days icon-cal position-absolute text-primary" 
+                                style="right: 12px; pointer-events: none; font-size: 13px;"></i>
+                            </div>
+                        </div>
+                        <div class="col-md-1">
+                            <!-- BLOQUE PARA HOTEL: MUESTRA NOCHES -->
+                            <div class="input-group-custom position-relative" *ngIf="tipo === 'hotel'">
+                                <label>Noches</label>
+                                <div class="d-flex align-items-center">
+                                    <input type="number" 
+                                        [value]="(b.noches || 0) + (b.ajusteNoche || 0)" 
+                                        class="text-center bg-light" 
+                                        readonly 
+                                        style="width: 100%;">
+                                </div>
+                            </div>
+
+                            <!-- BLOQUE PARA SERVICIO: MUESTRA CANTIDAD -->
+                            <div class="input-group-custom" *ngIf="tipo === 'servicio'">
+                                <label>Cant.</label>
+                                <input type="number" [(ngModel)]="b.cantidad" (input)="recalcular(i)" class="text-center">
+                            </div>
+                        </div>
+                        <div class="col-md-2"><div class="input-group-custom"><label>Moneda Bloque</label><select [(ngModel)]="b.moneda" (change)="b.tc = (b.moneda==='US'?1:tipoCambio); recalcular(i)" class="w-100 border-0"><option value="NS">Soles (NS)</option><option value="US">Dólares (US)</option></select></div></div>
+                        <div class="col-md-2" *ngIf="b.moneda === 'NS'"><div class="input-group-custom bg-warning-light"><label>T.C. Venta</label><input type="number" [(ngModel)]="b.tc" (input)="recalcular(i, 'TC')" class="text-center fw-bold"></div></div>
+                        <div class="col text-end" *ngIf="b.realEditadoManual">
+                            <button class="btn btn-xs btn-outline-danger" (click)="b.realEditadoManual = false; recalcular(i)"><i class="fa-solid fa-undo me-1"></i>Resetear</button>
+                        </div>
+                    </div>
+
+                    <!-- TABLA -->
+                    <div class="table-responsive" style="overflow: visible;">
+                        <table class="table-triple-row w-100">
+                            <thead>
+                                <tr>
+                                    <th style="width: 80px;">FILA</th>
+                                    <th style="background: #e3f2fd; color: #0d47a1;">DC</th>
+                                    <th style="background: #e3f2fd; color: #0d47a1;">TOTAL DC</th>
+                                    <th>U. AFECTO</th>
+                                    <th>T. AFECTO</th>
+                                    <th>EXONERADO</th>
+                                    <th>T. EXONERADO</th>
+                                    <th>IGV CLIENTE</th>
+                                    <th>IGV COSTOS</th>
+                                    <th style="width: 100px;">OTROS</th>
+                                    <th style="width: 100px;">SERVICIO</th>
+                                    <th>TOTAL</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <ng-container *ngFor="let f of b.filas; let rIdx = index">
+                                    <tr *ngIf="rIdx !== 1 || b.moneda === 'NS'" [class]="f.id.toLowerCase()">
+                                        <td class="fw-bold x-small text-center">{{ f.label }}</td>
+                                        
+                                        <!-- DC e INDEPENDIENTE -->
+                                        <td><input type="number" [(ngModel)]="f.dc" (input)="recalcular(i, rIdx === 2 ? 'REAL' : 'PROV')" [readonly]="rIdx === 1" class="text-center bg-white border-primary"></td>
+                                        <td class="val-readonly text-center fw-bold">{{ f.totalDc | number:'1.2-2' }}</td>
+
+                                        <td><input type="number" [(ngModel)]="f.uAfec" (input)="recalcular(i, rIdx === 2 ? 'REAL' : 'PROV')" [readonly]="rIdx === 1"></td>
+                                        <td class="val-readonly">{{ f.tAfec | number:'1.2-2' }}</td>
+                                        <td><input type="number" [(ngModel)]="f.uExon" (input)="recalcular(i, rIdx === 2 ? 'REAL' : 'PROV')" [readonly]="rIdx === 1"></td>
+                                        <td class="val-readonly">{{ f.tExon | number:'1.2-2' }}</td>
+
+                                        <td class="val-readonly">{{ f.igvCliente | number:'1.2-2' }}</td>
+                                        <td class="val-readonly">{{ f.igvCostos | number:'1.2-2' }}</td>
+
+                                        <!-- OTROS POPOVER -->
+                                        <td class="position-relative">
+                                            <div class="popover-trigger text-end pointer pe-1" (click)="togglePopover(i, rIdx, 'OTROS')">
+                                                {{ f.otros | number:'1.2-2' }} 
+                                                <small class="text-primary" *ngIf="f.otrosPct">(%{{f.otrosPct}})</small>
+                                            </div>
+                                            <div class="fees-dropdown shadow-lg animate__animated animate__fadeIn" 
+                                                 *ngIf="activePopover?.bIdx === i && activePopover?.rIdx === rIdx && activePopover?.campo === 'OTROS'">
+                                                <label class="x-micro">MONTO FIJO</label>
+                                                <input type="number" [(ngModel)]="f.otrosFixed" (input)="f.otrosPct=null; recalcular(i, rIdx===2?'REAL':'PROV')" class="form-control form-control-sm mb-1">
+                                                <label class="x-micro">PORCENTAJE %</label>
+                                                <input type="number" [(ngModel)]="f.otrosPct" (input)="f.otrosFixed=null; recalcular(i, rIdx===2?'REAL':'PROV')" class="form-control form-control-sm">
+                                                <button class="btn btn-link-xs w-100 mt-1" (click)="f.otrosFixed=null; f.otrosPct=null; recalcular(i)">Limpiar</button>
+                                            </div>
+                                        </td>
+
+                                        <!-- SERVICIO POPOVER -->
+                                        <td class="position-relative">
+                                            <div class="popover-trigger text-end pointer pe-1" (click)="togglePopover(i, rIdx, 'SERVICIO')">
+                                                {{ f.servicio | number:'1.2-2' }} 
+                                                <small class="text-primary" *ngIf="f.servPct">(%{{f.servPct}})</small>
+                                            </div>
+                                            <div class="fees-dropdown shadow-lg animate__animated animate__fadeIn" 
+                                                 *ngIf="activePopover?.bIdx === i && activePopover?.rIdx === rIdx && activePopover?.campo === 'SERVICIO'">
+                                                <label class="x-micro">MONTO FIJO</label>
+                                                <input type="number" [(ngModel)]="f.servFixed" (input)="f.servPct=null; recalcular(i, rIdx===2?'REAL':'PROV')" class="form-control form-control-sm mb-1">
+                                                <label class="x-micro">PORCENTAJE %</label>
+                                                <input type="number" [(ngModel)]="f.servPct" (input)="f.servFixed=null; recalcular(i, rIdx===2?'REAL':'PROV')" class="form-control form-control-sm">
+                                                <button class="btn btn-link-xs w-100 mt-1" (click)="f.servFixed=null; f.servPct=null; recalcular(i)">Limpiar</button>
+                                            </div>
+                                        </td>
+
+                                        <td class="val-readonly fw-bold" [ngClass]="rIdx === 2 ? 'text-success bg-warning-light' : ''">
+                                            {{ f.total | number:'1.2-2' }}
+                                        </td>
+                                    </tr>
+                                </ng-container>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ESTADO VACÍO -->
+            <div *ngIf="bloquesCostos.length === 0" class="text-center py-5 text-muted animate__animated animate__fadeIn">
+                <i class="fa-solid fa-folder-open fs-1 mb-3"></i>
+                <p>No hay desgloses de costos añadidos.</p>
+            </div>
+
+            <!-- SECCIÓN ADJUNTOS POR ÍTEM DE COSTO (DENTRO DEL CUERPO CON SCROLL) -->
+            <div class="card p-3 mb-2 border-0 bg-light shadow-sm rounded-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <label class="x-small fw-bold text-dark mb-0">
+                        <i class="fa-solid fa-paperclip text-primary me-2"></i>DOCUMENTOS DE SUSTENTO / COTIZACIÓN (ÍTEM):
+                    </label>
+                    <div>
+                        <input type="file" #fileCostoInput hidden (change)="onArchivosSeleccionadosCosto($event)" multiple accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.docx,.doc">
+                        <button type="button" class="btn btn-xs btn-outline-primary px-3 rounded-pill fw-bold shadow-sm" (click)="fileCostoInput.click()">
+                            <i class="fa-solid fa-cloud-arrow-up me-1"></i> ADJUNTAR ARCHIVO
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Lista de documentos ya existentes o recién agregados -->
+                <div class="d-flex flex-wrap gap-2 mt-1" *ngIf="documentosItem.length > 0">
+                    <div *ngFor="let doc of documentosItem; let dIdx = index" 
+                        class="d-flex align-items-center bg-white border rounded px-2 py-1 shadow-sm x-small">
+                        <i [class]="getIconoArchivo(doc.name || doc.nombre_archivo) + ' me-2'"></i>
+                        <span class="text-truncate" style="max-width: 220px;" [title]="doc.name || doc.nombre_archivo">
+                            {{ doc.name || doc.nombre_archivo }}
+                        </span>
+                        <!-- Si es un archivo local pendiente -->
+                        <span *ngIf="doc.esNuevo" class="badge bg-warning text-dark ms-2 x-micro">PENDIENTE</span>
+                        <!-- Botón quitar -->
+                        <i class="fa-solid fa-circle-xmark text-danger ms-2 pointer" (click)="quitarArchivoCosto(doc, dIdx)" title="Eliminar"></i>
+                    </div>
+                </div>
+
+                <div *ngIf="documentosItem.length === 0" class="text-muted x-small italic text-center p-2 bg-white rounded border border-dashed">
+                    No hay documentos adjuntos para este ítem. Haz clic en "ADJUNTAR ARCHIVO" para subir PDF, Excel, Word o Imagen.
+                </div>
+            </div>
+
+        </div>
+
+        <!-- FOOTER FIJO QUE NUNCA SE DESAPARECE NI SE SALE DE LA PANTALLA -->
+        <div class="modal-footer p-2 px-3 bg-light border-top d-flex align-items-center justify-content-between flex-shrink-0" style="min-height: 58px;">
+    
+            <!-- CUADRO RESUMEN IZQUIERDA -->
+            <div class="d-flex align-items-center border rounded bg-white shadow-sm py-1 px-2" *ngIf="bloquesCostos.length > 0">
+                <div class="px-3 border-end text-center">
+                    <small class="text-muted d-block fw-bold" style="font-size: 10px;">TOTAL CLIENTE</small>
+                    <span class="fw-bold text-primary">{{ resumenTotalCliente | number:'1.2-2' }}</span>
+                </div>
+                <div class="px-3 border-end text-center">
+                    <small class="text-muted d-block fw-bold" style="font-size: 10px;">TOTAL COSTOS</small>
+                    <span class="fw-bold text-dark">{{ resumenTotalCostos | number:'1.2-2' }}</span>
+                </div>
+                <div class="px-3 text-center">
+                    <small class="text-muted d-block fw-bold" style="font-size: 10px;">DIFERENCIA</small>
+                    <span class="fw-bold" [ngClass]="resumenDiferencia >= 0 ? 'text-success' : 'text-danger'">
+                        {{ resumenDiferencia | number:'1.2-2' }}
+                    </span>
+                </div>
+            </div>
+
+            <!-- BOTONES DERECHA SIEMPRE VISIBLES -->
+            <div class="d-flex gap-2 ms-auto">
+                <button class="btn btn-sm btn-light border px-4" (click)="cerrar.emit()">
+                    <i class="fa-solid fa-xmark me-2"></i>CANCELAR
+                </button>
+                <button class="btn btn-sm btn-success px-5 fw-bold shadow-sm" (click)="submit()">
+                    <i class="fa-solid fa-check-double me-2"></i>CONFIRMAR Y ACTUALIZAR
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
